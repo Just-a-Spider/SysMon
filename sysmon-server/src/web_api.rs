@@ -11,6 +11,7 @@ pub async fn run_web_server(state: Arc<Mutex<AppState>>, port: u16) {
     let app = Router::new()
         .route("/", get(serve_index))
         .route("/config", get(serve_config))
+        .route("/favicon.png", get(serve_favicon))
         .route("/api/config", get(get_config).post(update_config))
         .route("/api/macros", get(get_macros).post(update_macros))
         .route("/api/telemetry", get(get_telemetry))
@@ -32,6 +33,13 @@ pub async fn run_web_server(state: Arc<Mutex<AppState>>, port: u16) {
 
 async fn serve_index() -> Html<&'static str> {
     Html(include_str!("../../sysmon-web/index.html"))
+}
+
+async fn serve_favicon() -> ([(axum::http::header::HeaderName, &'static str); 1], &'static [u8]) {
+    (
+        [(axum::http::header::CONTENT_TYPE, "image/png")],
+        include_bytes!("../../sysmon-3ds/icon.png"),
+    )
 }
 
 async fn serve_config(ConnectInfo(addr): ConnectInfo<SocketAddr>) -> Result<Html<&'static str>, StatusCode> {

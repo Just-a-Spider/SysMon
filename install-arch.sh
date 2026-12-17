@@ -11,7 +11,7 @@ cd "$SCRIPT_DIR"
 # 1. Check dependencies
 echo ":: Checking build dependencies..."
 MISSING_PKGS=()
-for pkg in cargo gtk3 xdotool; do
+for pkg in cargo gtk3 libayatana-appindicator; do
     if ! pacman -Qi "$pkg" &>/dev/null; then
         MISSING_PKGS+=("$pkg")
     fi
@@ -29,13 +29,13 @@ cargo build --release
 
 # 3. Install user-level binary and desktop files
 echo ":: Installing binaries and desktop integration..."
-mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/512x512/apps
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/48x48/apps
 
 cp target/release/sysmon-server ~/.local/bin/sysmon-server
 chmod +x ~/.local/bin/sysmon-server
 cp packaging/sysmon-server.desktop ~/.local/share/applications/sysmon-server.desktop
 sed -i "s|Exec=.*|Exec=$HOME/.local/bin/sysmon-server|" ~/.local/share/applications/sysmon-server.desktop
-cp "$SCRIPT_DIR/sysmon-3ds/icon.png" ~/.local/share/icons/hicolor/512x512/apps/sysmon.png
+cp "$SCRIPT_DIR/sysmon-3ds/icon.png" ~/.local/share/icons/hicolor/48x48/apps/sysmon-server.png
 
 # Update desktop icon caches
 gtk-update-icon-cache -f ~/.local/share/icons/hicolor 2>/dev/null || true

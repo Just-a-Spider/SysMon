@@ -3,85 +3,967 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SysMon Telemetry</title>
+    <meta name="color-scheme" content="light dark">
+    <script>
+        try {
+            const s = localStorage.getItem('sysmon-color-scheme');
+            if (s === 'light' || s === 'dark') {
+                document.querySelector('meta[name="color-scheme"]').content = s;
+            }
+        } catch {}
+    </script>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <title>SysMon // Telemetry HUD</title>
     <style>
         :root {
-            --bg-color: #121212;
-            --panel-bg: #1e1e1e;
-            --text-color: #ffffff;
-            --danger-color: #f44336;
-            --border-color: #333;
+            color-scheme: light dark;
+
+            --bg-light: #F0ECE1;
+            --surface-light: #F7F4EC;
+            --surface-alt-light: #E8E3D5;
+            --ink-light: #2C2C2E;
+            --ink-muted-light: #525256;
+            --border-light: #2C2C2E;
+            --border-subtle-light: #C6C1B3;
+            --grid-minor-light: rgba(44, 44, 46, 0.06);
+            --grid-major-light: rgba(44, 44, 46, 0.14);
+            --matcha-light: #BFC363;
+            --matcha-ink-light: #63671C;
+            --titanium-light: #D4D4D8;
+            --titanium-ink-light: #4A4A52;
+            --danger-light: #B83227;
+            --badge-bg-light: #2C2C2E;
+            --badge-ink-light: #F0ECE1;
+            --scrollbar-track-light: #E8E3D5;
+            --scrollbar-thumb-light: #525256;
+
+            --bg-dark: #18181A;
+            --surface-dark: #242426;
+            --surface-alt-dark: #2C2C2E;
+            --ink-dark: #F0ECE1;
+            --ink-muted-dark: #A8A8B0;
+            --border-dark: #48484E;
+            --border-subtle-dark: #343438;
+            --grid-minor-dark: rgba(212, 212, 216, 0.04);
+            --grid-major-dark: rgba(212, 212, 216, 0.09);
+            --matcha-dark: #BFC363;
+            --matcha-ink-dark: #BFC363;
+            --titanium-dark: #D4D4D8;
+            --titanium-ink-dark: #D4D4D8;
+            --danger-dark: #F06458;
+            --badge-bg-dark: #141416;
+            --badge-ink-dark: #F0ECE1;
+            --scrollbar-track-dark: #18181A;
+            --scrollbar-thumb-dark: #686870;
+
+            --bg: var(--bg-light);
+            --surface: var(--surface-light);
+            --surface-alt: var(--surface-alt-light);
+            --ink: var(--ink-light);
+            --ink-muted: var(--ink-muted-light);
+            --border: var(--border-light);
+            --border-subtle: var(--border-subtle-light);
+            --grid-minor: var(--grid-minor-light);
+            --grid-major: var(--grid-major-light);
+            --matcha: var(--matcha-light);
+            --matcha-ink: var(--matcha-ink-light);
+            --titanium: var(--titanium-light);
+            --titanium-ink: var(--titanium-ink-light);
+            --danger: var(--danger-light);
+            --badge-bg: var(--badge-bg-light);
+            --badge-ink: var(--badge-ink-light);
+            --scrollbar-track: var(--scrollbar-track-light);
+            --scrollbar-thumb: var(--scrollbar-thumb-light);
+
+            --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            --font-mono: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', 'Fira Code', Consolas, monospace;
+        }
+
+        :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+            color-scheme: dark;
+        }
+
+        :root:has(> head > meta[name="color-scheme"][content="light"]) {
+            color-scheme: light;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: var(--bg-dark);
+                --surface: var(--surface-dark);
+                --surface-alt: var(--surface-alt-dark);
+                --ink: var(--ink-dark);
+                --ink-muted: var(--ink-muted-dark);
+                --border: var(--border-dark);
+                --border-subtle: var(--border-subtle-dark);
+                --grid-minor: var(--grid-minor-dark);
+                --grid-major: var(--grid-major-dark);
+                --matcha: var(--matcha-dark);
+                --matcha-ink: var(--matcha-ink-dark);
+                --titanium: var(--titanium-dark);
+                --titanium-ink: var(--titanium-ink-dark);
+                --danger: var(--danger-dark);
+                --badge-bg: var(--badge-bg-dark);
+                --badge-ink: var(--badge-ink-dark);
+                --scrollbar-track: var(--scrollbar-track-dark);
+                --scrollbar-thumb: var(--scrollbar-thumb-dark);
+            }
+        }
+
+        @supports (color: light-dark(white, black)) {
+            :root {
+                --bg: light-dark(var(--bg-light), var(--bg-dark));
+                --surface: light-dark(var(--surface-light), var(--surface-dark));
+                --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+                --ink: light-dark(var(--ink-light), var(--ink-dark));
+                --ink-muted: light-dark(var(--ink-muted-light), var(--ink-muted-dark));
+                --border: light-dark(var(--border-light), var(--border-dark));
+                --border-subtle: light-dark(var(--border-subtle-light), var(--border-subtle-dark));
+                --grid-minor: light-dark(var(--grid-minor-light), var(--grid-minor-dark));
+                --grid-major: light-dark(var(--grid-major-light), var(--grid-major-dark));
+                --matcha: light-dark(var(--matcha-light), var(--matcha-dark));
+                --matcha-ink: light-dark(var(--matcha-ink-light), var(--matcha-ink-dark));
+                --titanium: light-dark(var(--titanium-light), var(--titanium-dark));
+                --titanium-ink: light-dark(var(--titanium-ink-light), var(--titanium-ink-dark));
+                --danger: light-dark(var(--danger-light), var(--danger-dark));
+                --badge-bg: light-dark(var(--badge-bg-light), var(--badge-bg-dark));
+                --badge-ink: light-dark(var(--badge-ink-light), var(--badge-ink-dark));
+                --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
+                --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
+            }
+        }
+
+        html {
+            accent-color: var(--matcha-ink);
+            scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+        }
+
+        @supports not (scrollbar-color: auto) {
+            ::-webkit-scrollbar {
+                width: 10px;
+                height: 10px;
+            }
+            ::-webkit-scrollbar-track {
+                background: var(--scrollbar-track);
+            }
+            ::-webkit-scrollbar-thumb {
+                background: var(--scrollbar-thumb);
+            }
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
         }
 
         body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: var(--bg-color);
-            color: var(--text-color);
             margin: 0;
-            padding: 20px;
+            padding: 16px;
+            min-height: 100vh;
+            font-family: var(--font-sans);
+            color: var(--ink);
+            background-color: var(--bg);
+            background-image:
+                linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px),
+                linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px);
+            background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+            line-height: 1.45;
         }
 
-        h1, h2 {
-            font-weight: 400;
-            text-align: center;
+        .visually-hidden:where(:not(:focus-within, :active)) {
+            position: absolute !important;
+            clip-path: inset(50%) !important;
+            overflow: hidden !important;
+            width: 1px !important;
+            height: 1px !important;
+            margin: -1px !important;
+            padding: 0 !important;
+            border: 0 !important;
+            white-space: nowrap !important;
         }
 
-        .container {
-            max-width: 600px;
+        :where(a:any-link, button, input, select):focus-visible {
+            outline: 2px solid var(--matcha-ink);
+            outline-offset: 2px;
+        }
+
+        .shell {
+            position: relative;
+            max-width: 960px;
             margin: 0 auto;
+            background: var(--surface);
+            border: 2px solid var(--border);
+        }
+
+        .crosshair {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            color: var(--matcha-ink);
+            font-family: var(--font-mono);
+            font-size: 14px;
+            line-height: 12px;
+            text-align: center;
+            pointer-events: none;
+            user-select: none;
+        }
+        .crosshair.tl { top: 8px; left: 8px; }
+        .crosshair.tr { top: 8px; right: 8px; }
+
+        .spec-header {
+            padding: 20px 24px 16px;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .header-top {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .brand-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .badge-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 12px;
+            background: var(--badge-bg);
+            color: var(--badge-ink);
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            letter-spacing: 0.08em;
+            font-weight: 700;
+            border-radius: 3px;
+        }
+
+        .badge-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--matcha);
+            display: inline-block;
+        }
+
+        .meta-tag {
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            color: var(--ink-muted);
+            letter-spacing: 0.04em;
+        }
+
+        .header-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 10px;
+            border: 1px solid var(--border-subtle);
+            background: var(--surface-alt);
+            font-family: var(--font-mono);
+            font-size: 0.76rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--ink-muted);
+        }
+
+        .status-chip[data-state="online"] .status-dot { background: var(--matcha-ink); }
+        .status-chip[data-state="offline"] .status-dot { background: var(--danger); }
+        .status-chip[data-state="offline"] { border-color: var(--danger); color: var(--danger); }
+
+        .btn-theme, .btn-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 36px;
+            padding: 6px 12px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--ink);
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        .btn-theme:hover, .btn-link:hover {
+            background: var(--surface-alt);
+        }
+
+        .theme-opt-dark { display: inline-flex; align-items: center; gap: 6px; }
+        .theme-opt-light { display: none; align-items: center; gap: 6px; }
+
+        @media (prefers-color-scheme: dark) {
+            .theme-opt-dark { display: none; }
+            .theme-opt-light { display: inline-flex; }
+        }
+        :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-dark { display: none; }
+        :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-light { display: inline-flex; }
+        :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-opt-dark { display: inline-flex; }
+        :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-opt-light { display: none; }
+
+        .wordmark-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 10px;
+        }
+
+        h1 {
+            margin: 0;
+            font-family: var(--font-mono);
+            font-size: clamp(1.6rem, 4vw, 2.4rem);
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            line-height: 1.1;
+        }
+
+        .subtitle {
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            color: var(--ink-muted);
+            letter-spacing: 0.05em;
+        }
+
+        .accent-rule {
+            display: grid;
+            grid-template-columns: 32% 68%;
+            height: 4px;
+            margin-top: 14px;
+        }
+        .accent-rule-matcha { background: var(--matcha); }
+        .accent-rule-ink { background: var(--border); }
+
+        .main-content {
+            padding: 20px 24px 24px;
+            display: grid;
+            gap: 18px;
+        }
+
+        .hud-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
         }
 
         .panel {
-            background-color: var(--panel-bg);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 20px;
-            margin-bottom: 20px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            background: var(--surface);
+            border: 1px solid var(--border-subtle);
+            border-top: 3px solid var(--border);
+            padding: 16px;
+        }
+
+        .panel-matcha {
+            border-top-color: var(--matcha);
+        }
+
+        .panel-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .panel-title {
+            margin: 0;
+            font-family: var(--font-mono);
+            font-size: 0.84rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--ink-muted);
+        }
+
+        .tag {
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border: 1px solid var(--border-subtle);
+            background: var(--surface-alt);
+            letter-spacing: 0.05em;
+        }
+        .tag.warm { border-color: var(--matcha-ink); color: var(--matcha-ink); }
+        .tag.hot { border-color: var(--danger); color: var(--danger); }
+
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+
+        .metric-value {
+            font-family: var(--font-mono);
+            font-size: 2rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.1;
+        }
+
+        .metric-sub {
+            font-family: var(--font-mono);
+            font-size: 0.92rem;
+            font-variant-numeric: tabular-nums;
+            color: var(--ink-muted);
+        }
+
+        .seg-bar {
+            display: grid;
+            grid-template-columns: repeat(20, 1fr);
+            gap: 3px;
+            margin: 10px 0 12px;
+        }
+
+        .seg {
+            height: 10px;
+            background: var(--surface-alt);
+            border: 1px solid var(--border-subtle);
+        }
+
+        .seg.filled-matcha {
+            background: var(--matcha);
+            border-color: var(--matcha-ink);
+        }
+
+        .seg.filled-titanium {
+            background: var(--titanium-ink);
+            border-color: var(--titanium-ink);
+        }
+
+        .seg.filled-danger {
+            background: var(--danger);
+            border-color: var(--danger);
+        }
+
+        .sys-strip {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .stat-box {
+            border: 1px solid var(--border-subtle);
+            background: var(--surface-alt);
+            padding: 10px 12px;
+        }
+
+        .stat-label {
+            display: block;
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            color: var(--ink-muted);
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .stat-val {
+            font-family: var(--font-mono);
+            font-size: 1rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            word-break: break-word;
+        }
+
+        .now-playing-bar {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 14px;
+            border: 1px solid var(--border-subtle);
+            border-left: 4px solid var(--matcha);
+            background: var(--surface-alt);
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+        }
+        .now-playing-bar.visible {
+            display: flex;
+        }
+
+        figure.spark-wrap {
+            margin: 0;
+        }
+
+        .spark-svg {
+            width: 100%;
+            height: 110px;
+            display: block;
+            background: var(--surface-alt);
+            border: 1px solid var(--border-subtle);
+        }
+
+        figcaption.spark-caption {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 8px;
+            margin-top: 8px;
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            color: var(--ink-muted);
+        }
+
+        .legend-swatch {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            margin-right: 5px;
+            vertical-align: middle;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: var(--font-mono);
+            font-size: 0.86rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+        caption {
+            text-align: left;
+            font-size: 0.78rem;
+            color: var(--ink-muted);
+            margin-bottom: 8px;
+        }
+
+        th, td {
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border-subtle);
+            text-align: left;
+        }
+
+        th {
+            font-size: 0.74rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--ink-muted);
+            background: var(--surface-alt);
+        }
+
+        td.num, th.num {
+            text-align: right;
+        }
+
+        .proc-highlight {
+            color: var(--danger);
+            font-weight: 700;
+        }
+
+        .spec-footer {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            border-top: 2px solid var(--border);
+            font-family: var(--font-mono);
+            font-size: 0.76rem;
+            letter-spacing: 0.05em;
+        }
+
+        .footer-cell {
+            padding: 12px 24px;
+        }
+
+        .footer-cell + .footer-cell {
+            border-left: 2px solid var(--border);
+            color: var(--matcha-ink);
+            text-align: right;
+        }
+
+        @media (max-width: 720px) {
+            body { padding: 8px; }
+            .spec-header, .main-content { padding-inline: 14px; }
+            .hud-grid { grid-template-columns: 1fr; }
+            .sys-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .spec-footer { grid-template-columns: 1fr; }
+            .footer-cell { padding: 10px 14px; }
+            .footer-cell + .footer-cell {
+                border-left: 0;
+                border-top: 1px solid var(--border-subtle);
+                text-align: left;
+            }
+        }
+
+        @media (forced-colors: active) {
+            .shell, .panel, .stat-box, .btn-theme, .btn-link, .status-chip, .seg {
+                border: 1px solid ButtonBorder;
+            }
+            .seg.filled-matcha, .seg.filled-titanium, .seg.filled-danger {
+                background: Highlight;
+            }
+            :where(a:any-link, button, input, select):focus-visible {
+                outline: 2px solid Highlight;
+            }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>SysMon Dashboard</h1>
+    <div class="shell">
+        <span class="crosshair tl" aria-hidden="true">+</span>
+        <span class="crosshair tr" aria-hidden="true">+</span>
 
-        <div class="panel" id="telemetry-panel">
-            <h2>Live Telemetry</h2>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 1.2em; margin-top: 20px;">
-                <div>
-                    <span style="color: #bbb;">CPU Usage:</span> <span id="tel-cpu">--</span>%<br>
-                    <span style="color: #bbb;">CPU Temp:</span> <span id="tel-cputemp">--</span>
+        <header class="spec-header">
+            <div class="header-top">
+                <div class="brand-row">
+                    <span class="badge-pill"><span class="badge-dot" aria-hidden="true"></span>SYSMON // TELEMETRY</span>
+                    <span class="meta-tag">[KUMO // SYS.HUD]</span>
                 </div>
-                <div>
-                    <span style="color: #bbb;">GPU Temp:</span> <span id="tel-gputemp">--</span><br>
-                    <span style="color: #bbb;">Free RAM:</span> <span id="tel-ram">--</span> GB
+                <div class="header-actions">
+                    <span class="status-chip" id="conn-chip" data-state="polling">
+                        <span class="status-dot" aria-hidden="true"></span>
+                        <span id="conn-label">POLLING</span>
+                    </span>
+                    <button type="button" class="btn-theme" id="theme-toggle">
+                        <span class="theme-opt-dark"><span aria-hidden="true">&#9790;</span> Dark Theme</span>
+                        <span class="theme-opt-light"><span aria-hidden="true">&#9728;</span> Light Theme</span>
+                    </button>
+                    <a class="btn-link" href="/config">Config</a>
                 </div>
             </div>
-            <div style="margin-top: 20px; font-size: 1.2em; text-align: center;">
-                <span style="color: #bbb;">Heavy Process:</span> <br>
-                <span id="tel-proc" style="color: var(--danger-color); font-weight: bold;">--</span>
+            <div class="wordmark-row">
+                <h1>SysMon HUD</h1>
+                <span class="subtitle">LIVE HOST HARDWARE TELEMETRY</span>
             </div>
-        </div>
+            <div class="accent-rule" aria-hidden="true">
+                <div class="accent-rule-matcha"></div>
+                <div class="accent-rule-ink"></div>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <section class="hud-grid" aria-label="CPU and GPU Telemetry">
+                <article class="panel panel-matcha">
+                    <div class="panel-head">
+                        <h2 class="panel-title">CPU // Load &amp; Thermal</h2>
+                        <span class="tag" id="cpu-state-tag">WAIT</span>
+                    </div>
+                    <div class="metric-row">
+                        <span class="metric-value"><span id="tel-cpu">--</span>%</span>
+                        <span class="metric-sub" id="tel-cputemp">--</span>
+                    </div>
+                    <div class="seg-bar" id="cpu-bar" aria-hidden="true"></div>
+                    <div class="metric-sub">FAN: <span id="tel-cpufan">--</span></div>
+                </article>
+
+                <article class="panel">
+                    <div class="panel-head">
+                        <h2 class="panel-title" id="tel-gpuname">GPU // Thermal</h2>
+                        <span class="tag" id="gpu-state-tag">WAIT</span>
+                    </div>
+                    <div class="metric-row">
+                        <span class="metric-value" id="tel-gputemp">--</span>
+                        <span class="metric-sub">FAN: <span id="tel-gpufan">--</span></span>
+                    </div>
+                    <div class="seg-bar" id="gpu-bar" aria-hidden="true"></div>
+                    <div class="metric-sub">THERMAL GAUGE (0-100 °C)</div>
+                </article>
+            </section>
+
+            <section class="sys-strip" aria-label="Host System Status">
+                <div class="stat-box">
+                    <span class="stat-label">Free RAM</span>
+                    <span class="stat-val"><span id="tel-ram">--</span> GB</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">Master Volume</span>
+                    <span class="stat-val" id="tel-vol">--</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">Brightness</span>
+                    <span class="stat-val" id="tel-bright">--</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">Weather</span>
+                    <span class="stat-val" id="tel-weather">--</span>
+                </div>
+            </section>
+
+            <div class="now-playing-bar" id="now-playing-bar">
+                <span>NOW PLAYING // <strong id="tel-nowplaying">--</strong></span>
+                <span class="meta-tag" id="tel-streamport"></span>
+            </div>
+
+            <section class="panel" aria-label="Thermal History">
+                <div class="panel-head">
+                    <h2 class="panel-title">Thermal History (Last 20 Samples)</h2>
+                    <span class="meta-tag" id="spark-range">--</span>
+                </div>
+                <figure class="spark-wrap">
+                    <svg class="spark-svg" id="thermal-svg" viewBox="0 0 400 110" preserveAspectRatio="none" aria-hidden="true">
+                        <line x1="0" y1="27.5" x2="400" y2="27.5" stroke="currentColor" stroke-opacity="0.12" stroke-dasharray="4 4"/>
+                        <line x1="0" y1="55" x2="400" y2="55" stroke="currentColor" stroke-opacity="0.16" stroke-dasharray="4 4"/>
+                        <line x1="0" y1="82.5" x2="400" y2="82.5" stroke="currentColor" stroke-opacity="0.12" stroke-dasharray="4 4"/>
+                        <polyline id="cpu-line" fill="none" stroke="var(--matcha-ink)" stroke-width="2.5" points=""/>
+                        <polyline id="gpu-line" fill="none" stroke="var(--titanium-ink)" stroke-width="2" points=""/>
+                    </svg>
+                    <figcaption class="spark-caption">
+                        <span>
+                            <span class="legend-swatch" style="background: var(--matcha-ink);" aria-hidden="true"></span>CPU Temp
+                            &nbsp;&nbsp;
+                            <span class="legend-swatch" style="background: var(--titanium-ink);" aria-hidden="true"></span>GPU Temp
+                        </span>
+                        <span id="spark-summary">Awaiting samples...</span>
+                    </figcaption>
+                </figure>
+            </section>
+
+            <section class="panel" aria-label="Top Processes">
+                <div class="panel-head">
+                    <h2 class="panel-title">Top Processes</h2>
+                    <span class="proc-highlight" id="tel-proc">--</span>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <caption>Top 5 host processes ordered by active sort metric.</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">PID</th>
+                                <th scope="col">Process</th>
+                                <th scope="col" class="num">Load</th>
+                            </tr>
+                        </thead>
+                        <tbody id="proc-tbody">
+                            <tr>
+                                <td colspan="3">Waiting for telemetry...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+
+        <footer class="spec-footer">
+            <div class="footer-cell">SYSMON // HARDWARE TELEMETRY SPEC</div>
+            <div class="footer-cell">ORIGIN: @JUST-A-SPIDER // KUMO</div>
+        </footer>
     </div>
 
     <script>
-        setInterval(async () => {
+        const STORAGE_KEY = 'sysmon-color-scheme';
+        const metaScheme = document.querySelector('meta[name="color-scheme"]');
+        const osDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+        function getRenderedScheme() {
+            const cur = metaScheme.content;
+            if (cur === 'light' || cur === 'dark') return cur;
+            return osDarkQuery.matches ? 'dark' : 'light';
+        }
+
+        document.getElementById('theme-toggle').addEventListener('click', () => {
+            const target = getRenderedScheme() === 'dark' ? 'light' : 'dark';
+            const osPref = osDarkQuery.matches ? 'dark' : 'light';
+            try {
+                if (target === osPref) {
+                    localStorage.removeItem(STORAGE_KEY);
+                    metaScheme.content = 'light dark';
+                } else {
+                    localStorage.setItem(STORAGE_KEY, target);
+                    metaScheme.content = target;
+                }
+            } catch {
+                metaScheme.content = target;
+            }
+        });
+
+        window.addEventListener('storage', (e) => {
+            if (e.key === STORAGE_KEY) {
+                metaScheme.content = (e.newValue === 'light' || e.newValue === 'dark') ? e.newValue : 'light dark';
+            }
+        });
+
+        function initSegments(containerId) {
+            const el = document.getElementById(containerId);
+            el.innerHTML = '';
+            for (let i = 0; i < 20; i++) {
+                const seg = document.createElement('div');
+                seg.className = 'seg';
+                el.appendChild(seg);
+            }
+        }
+        initSegments('cpu-bar');
+        initSegments('gpu-bar');
+
+        function renderSegments(containerId, pct, mode) {
+            const segs = document.getElementById(containerId).children;
+            const activeCount = Math.max(0, Math.min(20, Math.round((pct / 100) * 20)));
+            const fillClass = pct >= 85 ? 'filled-danger' : (mode === 'titanium' ? 'filled-titanium' : 'filled-matcha');
+            for (let i = 0; i < segs.length; i++) {
+                segs[i].className = i < activeCount ? ('seg ' + fillClass) : 'seg';
+            }
+        }
+
+        function setThermalTag(elId, temp) {
+            const el = document.getElementById(elId);
+            if (!(temp > 0)) {
+                el.textContent = 'N/A';
+                el.className = 'tag';
+                return;
+            }
+            if (temp >= 80) {
+                el.textContent = 'HOT';
+                el.className = 'tag hot';
+            } else if (temp >= 60) {
+                el.textContent = 'WARM';
+                el.className = 'tag warm';
+            } else {
+                el.textContent = 'NOMINAL';
+                el.className = 'tag';
+            }
+        }
+
+        const cpuHistory = [];
+        const gpuHistory = [];
+
+        function buildPolyline(values, minV, maxV) {
+            if (values.length === 0) return '';
+            const span = Math.max(10, maxV - minV);
+            return values.map((v, i) => {
+                const x = values.length === 1 ? 400 : (i / (values.length - 1)) * 400;
+                const clamped = Math.max(minV, Math.min(maxV, v));
+                const y = 100 - ((clamped - minV) / span) * 90;
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            }).join(' ');
+        }
+
+        function updateSparkline(cpuT, gpuT) {
+            if (cpuT > 0) cpuHistory.push(cpuT);
+            if (gpuT > 0) gpuHistory.push(gpuT);
+            if (cpuHistory.length > 20) cpuHistory.shift();
+            if (gpuHistory.length > 20) gpuHistory.shift();
+
+            const all = cpuHistory.concat(gpuHistory);
+            if (all.length === 0) {
+                document.getElementById('cpu-line').setAttribute('points', '');
+                document.getElementById('gpu-line').setAttribute('points', '');
+                document.getElementById('spark-range').textContent = 'NO SENSOR DATA';
+                document.getElementById('spark-summary').textContent = 'No active thermal sensors reported';
+                return;
+            }
+
+            const lo = Math.max(0, Math.floor(Math.min(...all) - 5));
+            const hi = Math.min(115, Math.ceil(Math.max(...all) + 5));
+            document.getElementById('cpu-line').setAttribute('points', buildPolyline(cpuHistory, lo, hi));
+            document.getElementById('gpu-line').setAttribute('points', buildPolyline(gpuHistory, lo, hi));
+            document.getElementById('spark-range').textContent = `${lo}°C – ${hi}°C`;
+            const cpuLatest = cpuHistory.length ? `${cpuHistory[cpuHistory.length - 1].toFixed(1)}°C` : 'N/A';
+            const gpuLatest = gpuHistory.length ? `${gpuHistory[gpuHistory.length - 1].toFixed(1)}°C` : 'N/A';
+            document.getElementById('spark-summary').textContent = `Latest: CPU ${cpuLatest} | GPU ${gpuLatest}`;
+        }
+
+        function renderProcessTable(procs) {
+            const tbody = document.getElementById('proc-tbody');
+            tbody.innerHTML = '';
+            if (!procs || procs.length === 0) {
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = 3;
+                td.textContent = 'No process metrics reported.';
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+                document.getElementById('tel-proc').textContent = '--';
+                return;
+            }
+
+            document.getElementById('tel-proc').textContent = `${procs[0].name} (${procs[0].cpu_percent.toFixed(1)}%)`;
+
+            procs.forEach((p, idx) => {
+                const tr = document.createElement('tr');
+                const tdPid = document.createElement('td');
+                tdPid.textContent = String(p.pid);
+                const tdName = document.createElement('td');
+                tdName.textContent = p.name;
+                if (idx === 0) tdName.className = 'proc-highlight';
+                const tdVal = document.createElement('td');
+                tdVal.className = 'num';
+                tdVal.textContent = `${p.cpu_percent.toFixed(1)}%`;
+                tr.append(tdPid, tdName, tdVal);
+                tbody.appendChild(tr);
+            });
+        }
+
+        function setConnState(state, label) {
+            const chip = document.getElementById('conn-chip');
+            chip.dataset.state = state;
+            document.getElementById('conn-label').textContent = label;
+        }
+
+        async function pollTelemetry() {
             try {
                 const res = await fetch('/api/telemetry');
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data) {
-                        document.getElementById('tel-cpu').innerText = data.cpu_usage;
-                        document.getElementById('tel-cputemp').innerText = data.cpu_temp > 0 ? (data.cpu_temp + ' °C') : 'N/A';
-                        document.getElementById('tel-gputemp').innerText = data.gpu_temp > 0 ? (data.gpu_temp + ' °C') : 'N/A';
-                        document.getElementById('tel-ram').innerText = data.free_ram.toFixed(1);
-                        if (data.top_procs && data.top_procs.length > 0) {
-                            document.getElementById('tel-proc').innerText = `${data.top_procs[0].name} (${data.top_procs[0].cpu_percent.toFixed(1)}%)`;
-                        }
-                    }
+                if (!res.ok) {
+                    setConnState('offline', 'HTTP ' + res.status);
+                    return;
                 }
-            } catch (e) {}
-        }, 1500);
+                const data = await res.json();
+                setConnState('online', 'ONLINE');
+                if (!data) return;
+
+                const cpuPct = parseFloat(data.cpu_usage) || 0;
+                document.getElementById('tel-cpu').textContent = data.cpu_usage;
+                document.getElementById('tel-cputemp').textContent = data.cpu_temp > 0 ? `${data.cpu_temp.toFixed(1)} °C` : 'N/A';
+                document.getElementById('tel-cpufan').textContent = data.cpu_fan > 0 ? `${data.cpu_fan} RPM` : 'N/A';
+                renderSegments('cpu-bar', cpuPct, 'matcha');
+                setThermalTag('cpu-state-tag', data.cpu_temp);
+
+                document.getElementById('tel-gpuname').textContent = data.gpu_name ? `GPU // ${data.gpu_name}` : 'GPU // Thermal';
+                document.getElementById('tel-gputemp').textContent = data.gpu_temp > 0 ? `${data.gpu_temp.toFixed(1)} °C` : 'N/A';
+                document.getElementById('tel-gpufan').textContent = data.gpu_fan > 0 ? `${data.gpu_fan} RPM` : 'N/A';
+                renderSegments('gpu-bar', data.gpu_temp > 0 ? data.gpu_temp : 0, 'titanium');
+                setThermalTag('gpu-state-tag', data.gpu_temp);
+
+                document.getElementById('tel-ram').textContent = data.free_ram.toFixed(1);
+                document.getElementById('tel-vol').textContent = `${data.volume}%`;
+                document.getElementById('tel-bright').textContent = `${data.brightness}%`;
+                document.getElementById('tel-weather').textContent = data.weather || '--';
+
+                const npBar = document.getElementById('now-playing-bar');
+                if (data.now_playing && data.now_playing.trim() !== '') {
+                    document.getElementById('tel-nowplaying').textContent = data.now_playing;
+                    npBar.classList.add('visible');
+                } else {
+                    npBar.classList.remove('visible');
+                }
+
+                updateSparkline(data.cpu_temp, data.gpu_temp);
+                renderProcessTable(data.top_procs);
+            } catch {
+                setConnState('offline', 'OFFLINE');
+            }
+        }
+
+        pollTelemetry();
+        setInterval(pollTelemetry, 1500);
     </script>
 </body>
 </html>

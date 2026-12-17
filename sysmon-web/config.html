@@ -3,246 +3,1001 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SysMon Configuration</title>
+    <meta name="color-scheme" content="light dark">
+    <script>
+        try {
+            const s = localStorage.getItem('sysmon-color-scheme');
+            if (s === 'light' || s === 'dark') {
+                document.querySelector('meta[name="color-scheme"]').content = s;
+            }
+        } catch {}
+    </script>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <title>SysMon // Configuration</title>
     <style>
         :root {
-            --bg-color: #121212;
-            --panel-bg: #1e1e1e;
-            --text-color: #ffffff;
-            --accent-color: #4CAF50;
-            --danger-color: #f44336;
-            --border-color: #333;
+            color-scheme: light dark;
+
+            --bg-light: #F0ECE1;
+            --surface-light: #F7F4EC;
+            --surface-alt-light: #E8E3D5;
+            --input-bg-light: #FFFFFF;
+            --ink-light: #2C2C2E;
+            --ink-muted-light: #525256;
+            --border-light: #2C2C2E;
+            --border-subtle-light: #C6C1B3;
+            --grid-minor-light: rgba(44, 44, 46, 0.06);
+            --grid-major-light: rgba(44, 44, 46, 0.14);
+            --matcha-light: #BFC363;
+            --matcha-ink-light: #63671C;
+            --titanium-light: #D4D4D8;
+            --titanium-ink-light: #4A4A52;
+            --danger-light: #B83227;
+            --badge-bg-light: #2C2C2E;
+            --badge-ink-light: #F0ECE1;
+            --btn-primary-bg-light: #2C2C2E;
+            --btn-primary-ink-light: #F0ECE1;
+            --scrollbar-track-light: #E8E3D5;
+            --scrollbar-thumb-light: #525256;
+
+            --bg-dark: #18181A;
+            --surface-dark: #242426;
+            --surface-alt-dark: #2C2C2E;
+            --input-bg-dark: #1C1C1E;
+            --ink-dark: #F0ECE1;
+            --ink-muted-dark: #A8A8B0;
+            --border-dark: #48484E;
+            --border-subtle-dark: #343438;
+            --grid-minor-dark: rgba(212, 212, 216, 0.04);
+            --grid-major-dark: rgba(212, 212, 216, 0.09);
+            --matcha-dark: #BFC363;
+            --matcha-ink-dark: #BFC363;
+            --titanium-dark: #D4D4D8;
+            --titanium-ink-dark: #D4D4D8;
+            --danger-dark: #F06458;
+            --badge-bg-dark: #141416;
+            --badge-ink-dark: #F0ECE1;
+            --btn-primary-bg-dark: #BFC363;
+            --btn-primary-ink-dark: #18181A;
+            --scrollbar-track-dark: #18181A;
+            --scrollbar-thumb-dark: #686870;
+
+            --bg: var(--bg-light);
+            --surface: var(--surface-light);
+            --surface-alt: var(--surface-alt-light);
+            --input-bg: var(--input-bg-light);
+            --ink: var(--ink-light);
+            --ink-muted: var(--ink-muted-light);
+            --border: var(--border-light);
+            --border-subtle: var(--border-subtle-light);
+            --grid-minor: var(--grid-minor-light);
+            --grid-major: var(--grid-major-light);
+            --matcha: var(--matcha-light);
+            --matcha-ink: var(--matcha-ink-light);
+            --titanium: var(--titanium-light);
+            --titanium-ink: var(--titanium-ink-light);
+            --danger: var(--danger-light);
+            --badge-bg: var(--badge-bg-light);
+            --badge-ink: var(--badge-ink-light);
+            --btn-primary-bg: var(--btn-primary-bg-light);
+            --btn-primary-ink: var(--btn-primary-ink-light);
+            --scrollbar-track: var(--scrollbar-track-light);
+            --scrollbar-thumb: var(--scrollbar-thumb-light);
+
+            --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            --font-mono: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', 'Fira Code', Consolas, monospace;
+        }
+
+        :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+            color-scheme: dark;
+        }
+
+        :root:has(> head > meta[name="color-scheme"][content="light"]) {
+            color-scheme: light;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: var(--bg-dark);
+                --surface: var(--surface-dark);
+                --surface-alt: var(--surface-alt-dark);
+                --input-bg: var(--input-bg-dark);
+                --ink: var(--ink-dark);
+                --ink-muted: var(--ink-muted-dark);
+                --border: var(--border-dark);
+                --border-subtle: var(--border-subtle-dark);
+                --grid-minor: var(--grid-minor-dark);
+                --grid-major: var(--grid-major-dark);
+                --matcha: var(--matcha-dark);
+                --matcha-ink: var(--matcha-ink-dark);
+                --titanium: var(--titanium-dark);
+                --titanium-ink: var(--titanium-ink-dark);
+                --danger: var(--danger-dark);
+                --badge-bg: var(--badge-bg-dark);
+                --badge-ink: var(--badge-ink-dark);
+                --btn-primary-bg: var(--btn-primary-bg-dark);
+                --btn-primary-ink: var(--btn-primary-ink-dark);
+                --scrollbar-track: var(--scrollbar-track-dark);
+                --scrollbar-thumb: var(--scrollbar-thumb-dark);
+            }
+        }
+
+        @supports (color: light-dark(white, black)) {
+            :root {
+                --bg: light-dark(var(--bg-light), var(--bg-dark));
+                --surface: light-dark(var(--surface-light), var(--surface-dark));
+                --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+                --input-bg: light-dark(var(--input-bg-light), var(--input-bg-dark));
+                --ink: light-dark(var(--ink-light), var(--ink-dark));
+                --ink-muted: light-dark(var(--ink-muted-light), var(--ink-muted-dark));
+                --border: light-dark(var(--border-light), var(--border-dark));
+                --border-subtle: light-dark(var(--border-subtle-light), var(--border-subtle-dark));
+                --grid-minor: light-dark(var(--grid-minor-light), var(--grid-minor-dark));
+                --grid-major: light-dark(var(--grid-major-light), var(--grid-major-dark));
+                --matcha: light-dark(var(--matcha-light), var(--matcha-dark));
+                --matcha-ink: light-dark(var(--matcha-ink-light), var(--matcha-ink-dark));
+                --titanium: light-dark(var(--titanium-light), var(--titanium-dark));
+                --titanium-ink: light-dark(var(--titanium-ink-light), var(--titanium-ink-dark));
+                --danger: light-dark(var(--danger-light), var(--danger-dark));
+                --badge-bg: light-dark(var(--badge-bg-light), var(--badge-bg-dark));
+                --badge-ink: light-dark(var(--badge-ink-light), var(--badge-ink-dark));
+                --btn-primary-bg: light-dark(var(--btn-primary-bg-light), var(--btn-primary-bg-dark));
+                --btn-primary-ink: light-dark(var(--btn-primary-ink-light), var(--btn-primary-ink-dark));
+                --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
+                --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
+            }
+        }
+
+        html {
+            accent-color: var(--matcha-ink);
+            scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+        }
+
+        @supports not (scrollbar-color: auto) {
+            ::-webkit-scrollbar { width: 10px; height: 10px; }
+            ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+            ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); }
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
         }
 
         body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: var(--bg-color);
-            color: var(--text-color);
             margin: 0;
-            padding: 20px;
+            padding: 16px;
+            min-height: 100vh;
+            font-family: var(--font-sans);
+            color: var(--ink);
+            background-color: var(--bg);
+            background-image:
+                linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px),
+                linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px);
+            background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+            line-height: 1.45;
         }
 
-        h1, h2 {
-            font-weight: 400;
+        .visually-hidden:where(:not(:focus-within, :active)) {
+            position: absolute !important;
+            clip-path: inset(50%) !important;
+            overflow: hidden !important;
+            width: 1px !important;
+            height: 1px !important;
+            margin: -1px !important;
+            padding: 0 !important;
+            border: 0 !important;
+            white-space: nowrap !important;
         }
 
-        .container {
-            max-width: 800px;
+        :where(a:any-link, button, input, select):focus-visible {
+            outline: 2px solid var(--matcha-ink);
+            outline-offset: 2px;
+        }
+
+        .shell {
+            position: relative;
+            max-width: 980px;
             margin: 0 auto;
+            background: var(--surface);
+            border: 2px solid var(--border);
+        }
+
+        .crosshair {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            color: var(--matcha-ink);
+            font-family: var(--font-mono);
+            font-size: 14px;
+            line-height: 12px;
+            text-align: center;
+            pointer-events: none;
+            user-select: none;
+        }
+        .crosshair.tl { top: 8px; left: 8px; }
+        .crosshair.tr { top: 8px; right: 8px; }
+
+        .spec-header {
+            padding: 20px 24px 16px;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .header-top {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .brand-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .badge-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 12px;
+            background: var(--badge-bg);
+            color: var(--badge-ink);
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            letter-spacing: 0.08em;
+            font-weight: 700;
+            border-radius: 3px;
+        }
+
+        .badge-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--matcha);
+            display: inline-block;
+        }
+
+        .meta-tag {
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            color: var(--ink-muted);
+            letter-spacing: 0.04em;
+        }
+
+        .header-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .scheme-group {
+            display: inline-flex;
+            border: 1px solid var(--border);
+            background: var(--surface-alt);
+        }
+
+        .scheme-btn {
+            min-height: 36px;
+            padding: 5px 10px;
+            border: 0;
+            border-right: 1px solid var(--border-subtle);
+            background: transparent;
+            color: var(--ink);
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .scheme-btn:last-child { border-right: 0; }
+        .scheme-btn[aria-pressed="true"] {
+            background: var(--btn-primary-bg);
+            color: var(--btn-primary-ink);
+        }
+
+        .wordmark-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 10px;
+        }
+
+        h1 {
+            margin: 0;
+            font-family: var(--font-mono);
+            font-size: clamp(1.5rem, 3.8vw, 2.2rem);
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            line-height: 1.1;
+        }
+
+        .subtitle {
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--ink-muted);
+            letter-spacing: 0.05em;
+        }
+
+        .accent-rule {
+            display: grid;
+            grid-template-columns: 32% 68%;
+            height: 4px;
+            margin-top: 14px;
+        }
+        .accent-rule-matcha { background: var(--matcha); }
+        .accent-rule-ink { background: var(--border); }
+
+        .main-content {
+            padding: 20px 24px 24px;
+            display: grid;
+            gap: 18px;
         }
 
         .panel {
-            background-color: var(--panel-bg);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 20px;
-            margin-bottom: 20px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            background: var(--surface);
+            border: 1px solid var(--border-subtle);
+            border-top: 3px solid var(--border);
+            padding: 18px;
+        }
+
+        .panel-matcha {
+            border-top-color: var(--matcha);
+        }
+
+        .panel-head {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        h2 {
+            margin: 0;
+            font-family: var(--font-mono);
+            font-size: 0.88rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--ink);
+        }
+
+        .tel-summary-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .stat-box {
+            border: 1px solid var(--border-subtle);
+            background: var(--surface-alt);
+            padding: 10px 12px;
+        }
+
+        .stat-label {
+            display: block;
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            color: var(--ink-muted);
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            margin-bottom: 3px;
+        }
+
+        .stat-val {
+            font-family: var(--font-mono);
+            font-size: 1.05rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .seg-bar {
+            display: grid;
+            grid-template-columns: repeat(20, 1fr);
+            gap: 3px;
+            margin-bottom: 10px;
+        }
+
+        .seg {
+            height: 8px;
+            background: var(--surface-alt);
+            border: 1px solid var(--border-subtle);
+        }
+        .seg.filled { background: var(--matcha); border-color: var(--matcha-ink); }
+        .seg.filled-danger { background: var(--danger); border-color: var(--danger); }
+
+        .settings-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
         }
 
         .form-group {
-            margin-bottom: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .form-group.full {
+            grid-column: 1 / -1;
         }
 
         label {
-            display: block;
-            margin-bottom: 5px;
-            color: #bbb;
-            font-size: 0.9em;
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--ink-muted);
+            letter-spacing: 0.04em;
         }
 
-        input[type="text"], input[type="number"] {
+        input[type="text"],
+        input[type="number"],
+        select {
             width: 100%;
-            padding: 10px;
-            background-color: #2a2a2a;
-            border: 1px solid var(--border-color);
-            color: white;
-            border-radius: 4px;
-            box-sizing: border-box;
-        }
-        
-        input:focus {
-            outline: none;
-            border-color: var(--accent-color);
+            min-height: 38px;
+            padding: 8px 10px;
+            background: var(--input-bg);
+            color: var(--ink);
+            border: 1px solid var(--border-subtle);
+            font-family: var(--font-mono);
+            font-size: 0.88rem;
         }
 
-        button {
-            background-color: var(--accent-color);
-            color: white;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 4px;
+        input[type="text"]:focus,
+        input[type="number"]:focus,
+        select:focus {
+            border-color: var(--matcha-ink);
+        }
+
+        .check-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            min-height: 36px;
             cursor: pointer;
-            font-size: 1em;
-            transition: background-color 0.2s;
+            font-family: var(--font-sans);
+            font-size: 0.92rem;
+            color: var(--ink);
         }
 
-        button:hover {
-            background-color: #45a049;
+        input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        @supports not (accent-color: #BFC363) {
+            .check-label {
+                position: relative;
+                padding-left: 28px;
+            }
+            .check-label input[type="checkbox"] {
+                position: absolute;
+                opacity: 0;
+                width: 1px;
+                height: 1px;
+            }
+            .check-label span::before {
+                content: "";
+                position: absolute;
+                left: 0;
+                top: 50%;
+                transform: translateY(-50%);
+                width: 18px;
+                height: 18px;
+                border: 2px solid var(--border);
+                background: var(--input-bg);
+            }
+            .check-label input[type="checkbox"]:checked + span::before {
+                background: var(--matcha-ink);
+                border-color: var(--matcha-ink);
+            }
+        }
+
+        .btn, .btn-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 38px;
+            padding: 8px 14px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--ink);
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        .btn:hover, .btn-link:hover {
+            background: var(--surface-alt);
+        }
+
+        .btn-primary {
+            background: var(--btn-primary-bg);
+            color: var(--btn-primary-ink);
+            border-color: var(--btn-primary-bg);
+        }
+        .btn-primary:hover {
+            opacity: 0.9;
+            background: var(--btn-primary-bg);
         }
 
         .btn-danger {
-            background-color: var(--danger-color);
+            border-color: var(--danger);
+            color: var(--danger);
+            background: transparent;
         }
-        
         .btn-danger:hover {
-            background-color: #da190b;
+            background: var(--danger);
+            color: #FFFFFF;
         }
 
-        .macro-row {
-            display: grid;
-            grid-template-columns: 80px 100px 1fr 1fr 60px;
+        .actions-row {
+            display: flex;
+            flex-wrap: wrap;
             gap: 10px;
-            align-items: center;
-            margin-bottom: 10px;
-            padding: 10px;
-            background-color: #2a2a2a;
-            border-radius: 4px;
+            margin-top: 14px;
         }
 
-        .macro-row input, .macro-row select {
-            width: 100%;
-            padding: 8px;
-            background-color: #1e1e1e;
-            border: 1px solid var(--border-color);
-            color: white;
-            border-radius: 4px;
-            box-sizing: border-box;
+        .cam-box {
+            margin-top: 14px;
+            padding: 14px;
+            border: 1px solid var(--border-subtle);
+            background: var(--surface-alt);
+            display: none;
+        }
+
+        .cam-status-box {
+            padding: 10px;
+            border: 1px solid var(--border-subtle);
+            background: var(--surface);
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            margin: 10px 0;
         }
 
         .macro-header {
             display: grid;
-            grid-template-columns: 80px 100px 1fr 1fr 60px;
-            gap: 10px;
-            margin-bottom: 5px;
-            padding: 0 10px;
-            color: #bbb;
-            font-size: 0.9em;
+            grid-template-columns: 76px 120px 1fr 1.4fr 76px;
+            gap: 8px;
+            padding: 0 8px 6px;
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--ink-muted);
         }
 
-        .flex-between {
-            display: flex;
-            justify-content: space-between;
+        .macro-row {
+            display: grid;
+            grid-template-columns: 76px 120px 1fr 1.4fr 76px;
+            gap: 8px;
             align-items: center;
+            padding: 8px;
+            margin-bottom: 8px;
+            background: var(--surface-alt);
+            border: 1px solid var(--border-subtle);
+        }
+
+        pre#log-viewer {
+            color-scheme: dark;
+            accent-color: #BFC363;
+            background: #141416;
+            color: #E4E4E7;
+            border: 1px solid var(--border);
+            padding: 12px;
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            max-height: 260px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            margin: 12px 0 0;
+        }
+
+        #toast-region {
+            position: fixed;
+            right: 16px;
+            bottom: 16px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: min(380px, calc(100vw - 32px));
+            pointer-events: none;
+        }
+
+        .toast {
+            position: static;
+            inset: auto;
+            margin: 0;
+            padding: 12px 14px;
+            background: var(--badge-bg);
+            color: var(--badge-ink);
+            border: 2px solid var(--matcha);
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            pointer-events: auto;
+            opacity: 1;
+            transform: translateY(0);
+            transition: opacity 0.18s ease, transform 0.18s ease;
+            transition-behavior: allow-discrete;
+        }
+
+        .toast[data-kind="error"] {
+            border-color: var(--danger);
+        }
+
+        .toast-close {
+            min-width: 30px;
+            min-height: 30px;
+            border: 1px solid var(--border-subtle);
+            background: transparent;
+            color: inherit;
+            font-family: var(--font-mono);
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .toast {
+                transition: none;
+            }
+        }
+
+        .spec-footer {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            border-top: 2px solid var(--border);
+            font-family: var(--font-mono);
+            font-size: 0.76rem;
+            letter-spacing: 0.05em;
+        }
+
+        .footer-cell {
+            padding: 12px 24px;
+        }
+
+        .footer-cell + .footer-cell {
+            border-left: 2px solid var(--border);
+            color: var(--matcha-ink);
+            text-align: right;
+        }
+
+        @media (max-width: 720px) {
+            body { padding: 8px; }
+            .spec-header, .main-content { padding-inline: 14px; }
+            .tel-summary-grid, .settings-grid { grid-template-columns: 1fr; }
+            .macro-header { display: none; }
+            .macro-row { grid-template-columns: 1fr; }
+            .spec-footer { grid-template-columns: 1fr; }
+            .footer-cell { padding: 10px 14px; }
+            .footer-cell + .footer-cell {
+                border-left: 0;
+                border-top: 1px solid var(--border-subtle);
+                text-align: left;
+            }
+        }
+
+        @media (forced-colors: active) {
+            .shell, .panel, .stat-box, .btn, .btn-link, .scheme-group, .macro-row, .toast {
+                border: 1px solid ButtonBorder;
+            }
+            .scheme-btn[aria-pressed="true"], .btn-primary {
+                background: Highlight;
+                color: HighlightText;
+            }
+            :where(a:any-link, button, input, select):focus-visible {
+                outline: 2px solid Highlight;
+            }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>SysMon Dashboard</h1>
+    <div class="shell">
+        <span class="crosshair tl" aria-hidden="true">+</span>
+        <span class="crosshair tr" aria-hidden="true">+</span>
 
-        <div class="panel" id="telemetry-panel">
-            <h2>Live Telemetry</h2>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 1.1em;">
-                <div>
-                    <span style="color: #bbb;">CPU Usage:</span> <span id="tel-cpu">--</span>%<br>
-                    <span style="color: #bbb;">CPU Temp:</span> <span id="tel-cputemp">--</span>
+        <header class="spec-header">
+            <div class="header-top">
+                <div class="brand-row">
+                    <span class="badge-pill"><span class="badge-dot" aria-hidden="true"></span>SYSMON // CONFIG</span>
+                    <span class="meta-tag">[SYS.ARCH // LOCAL]</span>
                 </div>
-                <div>
-                    <span style="color: #bbb;">GPU Temp:</span> <span id="tel-gputemp">--</span><br>
-                    <span style="color: #bbb;">Free RAM:</span> <span id="tel-ram">--</span> GB
-                </div>
-            </div>
-            <div style="margin-top: 15px; font-size: 1.1em;">
-                <span style="color: #bbb;">Heavy Process:</span> <span id="tel-proc" style="color: var(--danger-color);">--</span>
-            </div>
-        </div>
-
-        <div class="panel">
-            <h2>General Settings</h2>
-            <div class="form-group">
-                <label>Auth PIN</label>
-                <input type="text" id="config-pin">
-            </div>
-            <div class="form-group">
-                <label>Server TCP Port (3DS Connection)</label>
-                <input type="number" id="config-port">
-            </div>
-            <div id="cam-streaming-section" style="display: none;">
-                <div class="form-group">
-                    <label>Screen Stream Port (CAM Tab)</label>
-                    <input type="number" id="config-stream-port" placeholder="7340">
-                </div>
-                <div class="form-group">
-                    <label>Screen Sharing Controls (OS Dialog & Sources)</label>
-                    <div style="display: flex; gap: 10px; margin-bottom: 8px;">
-                        <button type="button" onclick="triggerOsPicker()" style="background-color: var(--cyan-color); color: #000; font-weight: bold; flex: 1;">Choose Screen / Window (OS Dialog)</button>
-                        <button type="button" onclick="toggleStreamSharing()" id="btn-toggle-stream" style="background-color: var(--accent-color); flex: 1;">Toggle Sharing</button>
+                <div class="header-actions">
+                    <div class="scheme-group" role="group" aria-label="Color theme">
+                        <button type="button" class="scheme-btn" data-scheme="system" aria-pressed="true">System</button>
+                        <button type="button" class="scheme-btn" data-scheme="light" aria-pressed="false">Light</button>
+                        <button type="button" class="scheme-btn" data-scheme="dark" aria-pressed="false">Dark</button>
                     </div>
-                    <div style="background-color: #1a1a1a; padding: 10px; border-radius: 4px; border: 1px solid var(--border-color); font-size: 0.9em; margin-bottom: 8px;">
-                        <div>Sharing Enabled: <span id="stream-sharing-status" style="font-weight: bold; color: var(--accent-color);">Checking...</span></div>
-                        <div>3DS Receiver: <span id="stream-active-status" style="color: var(--text-dim);">Standby</span></div>
-                        <div>Active Source: <span id="stream-source-status" style="color: var(--cyan-color);">--</span></div>
-                    </div>
-                    <label>Quick Source Switcher</label>
-                    <select id="config-stream-source" style="width: 100%; padding: 8px; background-color: #1e1e1e; border: 1px solid var(--border-color); color: white; border-radius: 4px;">
-                        <option value="0">Detecting sources...</option>
-                    </select>
-                    <small style="color: #888; margin-top: 4px; display: block;">You can also cycle sources live on 3DS using <b>L</b> and <b>R</b> shoulder buttons!</small>
+                    <a class="btn-link" href="/">Live HUD</a>
                 </div>
             </div>
-            <div class="form-group">
-                <label>Web Dashboard Port</label>
-                <input type="number" id="config-web-port">
+            <div class="wordmark-row">
+                <h1>SysMon Control</h1>
+                <span class="subtitle">SERVER CONFIGURATION, MACROS &amp; DIAGNOSTICS</span>
             </div>
-            <div class="form-group">
-                <label>LibreHardwareMonitor Web Server Port (Windows)</label>
-                <input type="number" id="config-lhm-port" placeholder="8085">
+            <div class="accent-rule" aria-hidden="true">
+                <div class="accent-rule-matcha"></div>
+                <div class="accent-rule-ink"></div>
             </div>
-            <div class="form-group">
-                <label>Update Interval (ms)</label>
-                <input type="number" id="config-interval">
-            </div>
-            <div class="form-group">
-                <label style="display:inline;">Sort Heavy Process by RAM instead of CPU</label>
-                <input type="checkbox" id="config-sort-ram" style="width: auto;">
-            </div>
-            <button onclick="saveConfig()">Save Settings</button>
-        </div>
+        </header>
 
-        <div class="panel">
-            <div class="flex-between">
-                <h2>Macros</h2>
-                <button onclick="addMacro()">+ Add Macro</button>
-            </div>
-            
-            <div class="macro-header">
-                <div>Button</div>
-                <div>Type</div>
-                <div>Label</div>
-                <div>Value (Command/Key)</div>
-                <div></div>
-            </div>
-            
-            <div id="macros-list">
-                <!-- Macros will be injected here -->
-            </div>
-            
-            <button onclick="saveMacros()" style="margin-top: 15px;">Save Macros</button>
-        </div>
+        <main class="main-content">
+            <section class="panel panel-matcha" id="telemetry-panel" aria-label="Live Telemetry">
+                <div class="panel-head">
+                    <h2>Live Telemetry</h2>
+                    <span class="meta-tag" id="tel-gpuname">GPU // --</span>
+                </div>
+                <div class="tel-summary-grid">
+                    <div class="stat-box">
+                        <span class="stat-label">CPU Load</span>
+                        <span class="stat-val"><span id="tel-cpu">--</span>%</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">CPU Temp</span>
+                        <span class="stat-val" id="tel-cputemp">--</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">GPU Temp</span>
+                        <span class="stat-val" id="tel-gputemp">--</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">Free RAM</span>
+                        <span class="stat-val"><span id="tel-ram">--</span> GB</span>
+                    </div>
+                </div>
+                <div class="seg-bar" id="cfg-cpu-bar" aria-hidden="true"></div>
+                <div class="meta-tag">
+                    HEAVY PROCESS: <strong id="tel-proc" style="color: var(--danger);">--</strong>
+                </div>
+            </section>
 
-        <div class="panel">
-            <h2>System Diagnostics & Logs</h2>
-            <p style="color: #bbb; font-size: 0.9em; margin-bottom: 12px;">
-                Recorded in <code>sysmon.log</code> for diagnosing hardware sensors, GPU telemetry and 3DS connections.
-            </p>
-            <div style="display: flex; gap: 10px; margin-bottom: 12px;">
-                <button type="button" onclick="fetchLogs()" style="background-color: var(--cyan-color); color: #000; font-weight: bold; flex: 1;">Refresh Logs</button>
-                <a href="/api/logs" download="sysmon.log" style="text-decoration: none; flex: 1;">
-                    <button type="button" style="background-color: var(--accent-color); width: 100%;">Download sysmon.log</button>
-                </a>
-                <button type="button" onclick="copyLogs()" style="background-color: #333; color: #fff; flex: 1;">Copy Logs</button>
-            </div>
-            <pre id="log-viewer" style="background-color: #121212; border: 1px solid var(--border-color); border-radius: 4px; padding: 10px; font-family: monospace; font-size: 0.85em; max-height: 240px; overflow-y: auto; white-space: pre-wrap; color: #e0e0e0;">Click 'Refresh Logs' to load server diagnostics...</pre>
-        </div>
+            <section class="panel" aria-label="General Settings">
+                <div class="panel-head">
+                    <h2>General Settings</h2>
+                    <span class="meta-tag">LOOPBACK ONLY</span>
+                </div>
+                <form id="config-form">
+                    <div class="settings-grid">
+                        <div class="form-group">
+                            <label for="config-pin">Auth PIN</label>
+                            <input type="text" id="config-pin" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label for="config-port">Server TCP Port (3DS Connection)</label>
+                            <input type="number" id="config-port">
+                        </div>
+                        <div class="form-group">
+                            <label for="config-web-port">Web Dashboard Port</label>
+                            <input type="number" id="config-web-port">
+                        </div>
+                        <div class="form-group">
+                            <label for="config-lhm-port">LibreHardwareMonitor Web Server Port (Windows)</label>
+                            <input type="number" id="config-lhm-port" placeholder="8085">
+                        </div>
+                        <div class="form-group">
+                            <label for="config-interval">Update Interval (ms)</label>
+                            <input type="number" id="config-interval">
+                        </div>
+                        <div class="form-group" style="justify-content: flex-end;">
+                            <label class="check-label" for="config-sort-ram">
+                                <input type="checkbox" id="config-sort-ram">
+                                <span>Sort Heavy Process by RAM instead of CPU</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="cam-box" id="cam-streaming-section">
+                        <div class="settings-grid">
+                            <div class="form-group">
+                                <label for="config-stream-port">Screen Stream Port (CAM Tab)</label>
+                                <input type="number" id="config-stream-port" placeholder="7340">
+                            </div>
+                            <div class="form-group">
+                                <label for="config-stream-source">Quick Source Switcher</label>
+                                <select id="config-stream-source">
+                                    <option value="0">Detecting sources...</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="actions-row">
+                            <button type="button" class="btn" onclick="triggerOsPicker()">Choose Screen / Window (OS Dialog)</button>
+                            <button type="button" class="btn btn-primary" onclick="toggleStreamSharing()" id="btn-toggle-stream">Toggle Sharing</button>
+                        </div>
+                        <div class="cam-status-box">
+                            <div>Sharing Enabled: <strong id="stream-sharing-status">Checking...</strong></div>
+                            <div>3DS Receiver: <span id="stream-active-status">Standby</span></div>
+                            <div>Active Source: <span id="stream-source-status">--</span></div>
+                        </div>
+                        <small class="meta-tag">Tip: Cycle sources live on 3DS using L and R shoulder buttons.</small>
+                    </div>
+
+                    <div class="actions-row">
+                        <button type="submit" class="btn btn-primary">Save Settings</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="panel" aria-label="Macros">
+                <div class="panel-head">
+                    <h2>Macros</h2>
+                    <button type="button" class="btn" onclick="addMacro()">+ Add Macro</button>
+                </div>
+
+                <div class="macro-header" aria-hidden="true">
+                    <div>Button</div>
+                    <div>Type</div>
+                    <div>Label</div>
+                    <div>Value (Command / Key / Text)</div>
+                    <div>Action</div>
+                </div>
+
+                <div id="macros-list"></div>
+
+                <div class="actions-row">
+                    <button type="button" class="btn btn-primary" onclick="saveMacros()">Save Macros</button>
+                </div>
+            </section>
+
+            <section class="panel" aria-label="System Diagnostics and Logs">
+                <div class="panel-head">
+                    <h2>System Diagnostics &amp; Logs</h2>
+                    <span class="meta-tag">sysmon.log</span>
+                </div>
+                <p class="meta-tag" style="margin: 0 0 12px;">
+                    Recorded in <code>sysmon.log</code> for diagnosing hardware sensors, GPU telemetry, and 3DS connections.
+                </p>
+                <div class="actions-row" style="margin-top: 0;">
+                    <button type="button" class="btn" onclick="fetchLogs()">Refresh Logs</button>
+                    <a class="btn-link btn-primary" href="/api/logs" download="sysmon.log">Download sysmon.log</a>
+                    <button type="button" class="btn" onclick="copyLogs()">Copy Logs</button>
+                </div>
+                <pre id="log-viewer">Click 'Refresh Logs' to load server diagnostics...</pre>
+            </section>
+        </main>
+
+        <footer class="spec-footer">
+            <div class="footer-cell">SYSMON // CONFIGURATION SPEC SHEET</div>
+            <div class="footer-cell">ORIGIN: @JUST-A-SPIDER // KUMO</div>
+        </footer>
     </div>
 
+    <div id="toast-region" role="region" aria-label="Notifications"></div>
+    <p class="visually-hidden">Screen reader status announcements</p>
+    <div id="live-polite" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+    <div id="live-assertive" class="visually-hidden" aria-live="assertive" aria-atomic="true"></div>
+
     <script>
+        const STORAGE_KEY = 'sysmon-color-scheme';
+        const metaScheme = document.querySelector('meta[name="color-scheme"]');
+        const schemeButtons = document.querySelectorAll('.scheme-btn');
+
+        function currentSchemePref() {
+            try {
+                const s = localStorage.getItem(STORAGE_KEY);
+                if (s === 'light' || s === 'dark') return s;
+            } catch {}
+            return 'system';
+        }
+
+        function syncSchemeUI() {
+            const pref = currentSchemePref();
+            metaScheme.content = pref === 'system' ? 'light dark' : pref;
+            schemeButtons.forEach((btn) => {
+                btn.setAttribute('aria-pressed', String(btn.dataset.scheme === pref));
+            });
+        }
+
+        schemeButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const val = btn.dataset.scheme;
+                try {
+                    if (val === 'system') localStorage.removeItem(STORAGE_KEY);
+                    else localStorage.setItem(STORAGE_KEY, val);
+                } catch {}
+                syncSchemeUI();
+            });
+        });
+
+        window.addEventListener('storage', (e) => {
+            if (e.key === STORAGE_KEY) syncSchemeUI();
+        });
+        syncSchemeUI();
+
+        const supportsPopover = Object.hasOwn(HTMLElement.prototype, 'popover');
+
+        function announceText(msg, isError) {
+            if (typeof document.ariaNotify === 'function') {
+                document.ariaNotify(msg, { priority: isError ? 'high' : 'normal' });
+                return;
+            }
+            const target = document.getElementById(isError ? 'live-assertive' : 'live-polite');
+            target.textContent = '';
+            setTimeout(() => { target.textContent = msg; }, 20);
+        }
+
+        function showToast(message, kind = 'info') {
+            const region = document.getElementById('toast-region');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.dataset.kind = kind;
+            if (supportsPopover) {
+                toast.setAttribute('popover', 'manual');
+            }
+
+            const span = document.createElement('span');
+            span.textContent = message;
+
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'toast-close';
+            closeBtn.setAttribute('aria-label', 'Dismiss notification');
+            closeBtn.textContent = 'X';
+
+            let timer = null;
+            const dismiss = () => {
+                if (timer) clearTimeout(timer);
+                if (supportsPopover && toast.matches(':popover-open')) {
+                    try { toast.hidePopover(); } catch {}
+                }
+                toast.remove();
+            };
+
+            closeBtn.addEventListener('click', dismiss);
+            toast.append(span, closeBtn);
+            region.appendChild(toast);
+
+            if (supportsPopover) {
+                try { toast.showPopover(); } catch {}
+            }
+
+            announceText(message, kind === 'error');
+            timer = setTimeout(() => {
+                if (!toast.contains(document.activeElement)) {
+                    dismiss();
+                }
+            }, 4500);
+        }
+
+        const barEl = document.getElementById('cfg-cpu-bar');
+        for (let i = 0; i < 20; i++) {
+            const s = document.createElement('div');
+            s.className = 'seg';
+            barEl.appendChild(s);
+        }
+
+        function updateCpuBar(pct) {
+            const active = Math.max(0, Math.min(20, Math.round((pct / 100) * 20)));
+            const cls = pct >= 85 ? 'filled-danger' : 'filled';
+            Array.from(barEl.children).forEach((seg, idx) => {
+                seg.className = idx < active ? ('seg ' + cls) : 'seg';
+            });
+        }
+
         let macros = [];
 
         async function loadData() {
             try {
                 const cfgRes = await fetch('/api/config');
+                if (!cfgRes.ok) throw new Error('HTTP ' + cfgRes.status);
                 const cfg = await cfgRes.json();
                 document.getElementById('config-pin').value = cfg.pin;
                 document.getElementById('config-port').value = cfg.port;
@@ -275,34 +1030,69 @@
                         });
                     }
                 } catch (err) {
-                    console.error("Failed to load stream sources", err);
+                    console.error('Failed to load stream sources', err);
                 }
             } catch (e) {
-                console.error("Failed to load data", e);
-                alert("Failed to connect to SysMon server.");
+                console.error('Failed to load data', e);
+                showToast('Failed to connect to SysMon server.', 'error');
             }
         }
 
         function renderMacros() {
             const list = document.getElementById('macros-list');
             list.innerHTML = '';
-            
+
             macros.forEach((m, index) => {
                 const row = document.createElement('div');
                 row.className = 'macro-row';
-                
-                row.innerHTML = `
-                    <input type="text" value="${m.button || ''}" onchange="updateMacro(${index}, 'button', this.value)" placeholder="A, B, T1...">
-                    <select onchange="updateMacro(${index}, 'type', this.value)">
-                        <option value="cmd" ${m.type === 'cmd' ? 'selected' : ''}>Command</option>
-                        <option value="keys" ${m.type === 'keys' ? 'selected' : ''}>Keys</option>
-                        <option value="open" ${m.type === 'open' ? 'selected' : ''}>Open (File/URL)</option>
-                    </select>
-                    <input type="text" value="${m.label || ''}" onchange="updateMacro(${index}, 'label', this.value)" placeholder="Label (e.g. Mute)">
-                    <input type="text" value="${m.value || ''}" onchange="updateMacro(${index}, 'value', this.value)" 
-                           placeholder="${m.type === 'keys' ? 'ctrl+super+q' : (m.type === 'open' ? 'https://youtube.com' : 'wpctl set-mute...')}">
-                    <button class="btn-danger" onclick="removeMacro(${index})">X</button>
-                `;
+
+                const btnInput = document.createElement('input');
+                btnInput.type = 'text';
+                btnInput.value = m.button || '';
+                btnInput.placeholder = 'T1...';
+                btnInput.setAttribute('aria-label', `Macro ${index + 1} button`);
+                btnInput.addEventListener('change', (e) => updateMacro(index, 'button', e.target.value));
+
+                const typeSelect = document.createElement('select');
+                typeSelect.setAttribute('aria-label', `Macro ${index + 1} type`);
+                [
+                    { v: 'cmd', t: 'Command' },
+                    { v: 'keys', t: 'Keys' },
+                    { v: 'open', t: 'Open (File/URL)' },
+                    { v: 'text', t: 'Text' },
+                ].forEach(({ v, t }) => {
+                    const opt = document.createElement('option');
+                    opt.value = v;
+                    opt.textContent = t;
+                    if (m.type === v) opt.selected = true;
+                    typeSelect.appendChild(opt);
+                });
+                typeSelect.addEventListener('change', (e) => updateMacro(index, 'type', e.target.value));
+
+                const labelInput = document.createElement('input');
+                labelInput.type = 'text';
+                labelInput.value = m.label || '';
+                labelInput.placeholder = 'Label (e.g. Mute)';
+                labelInput.setAttribute('aria-label', `Macro ${index + 1} label`);
+                labelInput.addEventListener('change', (e) => updateMacro(index, 'label', e.target.value));
+
+                const valInput = document.createElement('input');
+                valInput.type = 'text';
+                valInput.value = m.value || '';
+                valInput.placeholder = m.type === 'keys'
+                    ? 'ctrl+super+q'
+                    : (m.type === 'open' ? 'https://youtube.com' : (m.type === 'text' ? 'Hello world' : 'wpctl set-mute...'));
+                valInput.setAttribute('aria-label', `Macro ${index + 1} value`);
+                valInput.addEventListener('change', (e) => updateMacro(index, 'value', e.target.value));
+
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'btn btn-danger';
+                removeBtn.textContent = 'Remove';
+                removeBtn.setAttribute('aria-label', `Remove macro ${m.label || m.button || (index + 1)}`);
+                removeBtn.addEventListener('click', () => removeMacro(index));
+
+                row.append(btnInput, typeSelect, labelInput, valInput, removeBtn);
                 list.appendChild(row);
             });
         }
@@ -313,7 +1103,7 @@
         }
 
         function addMacro() {
-            macros.push({ button: "T" + (macros.length + 1), type: "cmd", label: "New Macro", value: "", color: "", icon: "" });
+            macros.push({ button: 'T' + (macros.length + 1), type: 'cmd', label: 'New Macro', value: '', color: '', icon: '' });
             renderMacros();
         }
 
@@ -325,36 +1115,50 @@
         async function saveConfig() {
             const cfg = {
                 pin: document.getElementById('config-pin').value,
-                port: parseInt(document.getElementById('config-port').value),
-                stream_port: parseInt(document.getElementById('config-stream-port').value) || 7340,
-                web_port: parseInt(document.getElementById('config-web-port').value),
-                lhm_port: parseInt(document.getElementById('config-lhm-port').value) || 8085,
-                update_interval_ms: parseInt(document.getElementById('config-interval').value),
+                port: parseInt(document.getElementById('config-port').value, 10),
+                stream_port: parseInt(document.getElementById('config-stream-port').value, 10) || 7340,
+                web_port: parseInt(document.getElementById('config-web-port').value, 10),
+                lhm_port: parseInt(document.getElementById('config-lhm-port').value, 10) || 8085,
+                update_interval_ms: parseInt(document.getElementById('config-interval').value, 10),
                 sort_by_ram: document.getElementById('config-sort-ram').checked
             };
 
-            await fetch('/api/config', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(cfg)
-            });
-            alert("Settings saved! Server will restart to apply port changes.");
+            try {
+                const res = await fetch('/api/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(cfg)
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                showToast('Settings saved. Server restarting to apply port changes.');
+            } catch (e) {
+                showToast('Failed to save settings: ' + e.message, 'error');
+            }
         }
 
+        document.getElementById('config-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            saveConfig();
+        });
+
         async function saveMacros() {
-            await fetch('/api/macros', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(macros)
-            });
-            alert("Macros saved instantly.");
+            try {
+                const res = await fetch('/api/macros', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(macros)
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                showToast('Macros saved instantly.');
+            } catch (e) {
+                showToast('Failed to save macros: ' + e.message, 'error');
+            }
         }
 
         async function triggerOsPicker() {
             try {
                 const res = await fetch('/api/stream/picker');
                 const msg = await res.json();
-                console.log("OS Screen Share Dialog triggered:", msg);
                 const srcEl = document.getElementById('stream-source-status');
                 if (srcEl) srcEl.textContent = msg;
                 const sRes = await fetch('/api/stream/status');
@@ -363,7 +1167,7 @@
                     updateStreamStatusUI(st);
                 }
             } catch (e) {
-                console.error("Error triggering OS dialog:", e);
+                showToast('Error triggering OS screen dialog.', 'error');
             }
         }
 
@@ -373,7 +1177,7 @@
                 const isEnabled = await res.json();
                 updateStreamStatusUI(isEnabled);
             } catch (e) {
-                console.error("Failed to toggle stream", e);
+                showToast('Failed to toggle stream sharing.', 'error');
             }
         }
 
@@ -384,14 +1188,20 @@
             const btnEl = document.getElementById('btn-toggle-stream');
 
             if (typeof status === 'boolean') {
-                if (sharingEl) sharingEl.textContent = status ? 'ENABLED (Ready to stream)' : 'DISABLED (Standby)';
-                if (sharingEl) sharingEl.style.color = status ? '#4caf50' : '#f44336';
+                if (sharingEl) {
+                    sharingEl.textContent = status ? 'ENABLED (Ready to stream)' : 'DISABLED (Standby)';
+                    sharingEl.style.color = status ? 'var(--matcha-ink)' : 'var(--danger)';
+                }
                 if (btnEl) btnEl.textContent = status ? 'Pause Sharing' : 'Enable Sharing';
             } else if (status) {
-                if (sharingEl) sharingEl.textContent = status.is_sharing_enabled ? 'ENABLED (Ready to stream)' : 'DISABLED (Standby)';
-                if (sharingEl) sharingEl.style.color = status.is_sharing_enabled ? '#4caf50' : '#f44336';
-                if (activeEl) activeEl.textContent = status.is_active ? '● STREAMING (Sending to 3DS)' : 'Standby (Waiting for 3DS CAM tab)';
-                if (activeEl) activeEl.style.color = status.is_active ? '#4caf50' : '#888';
+                if (sharingEl) {
+                    sharingEl.textContent = status.is_sharing_enabled ? 'ENABLED (Ready to stream)' : 'DISABLED (Standby)';
+                    sharingEl.style.color = status.is_sharing_enabled ? 'var(--matcha-ink)' : 'var(--danger)';
+                }
+                if (activeEl) {
+                    activeEl.textContent = status.is_active ? 'STREAMING (Sending to 3DS)' : 'Standby (Waiting for 3DS CAM tab)';
+                    activeEl.style.color = status.is_active ? 'var(--matcha-ink)' : 'var(--ink-muted)';
+                }
                 if (srcEl) srcEl.textContent = status.source_name || 'Primary Display';
                 if (btnEl) btnEl.textContent = status.is_sharing_enabled ? 'Pause Sharing' : 'Enable Sharing';
             }
@@ -404,26 +1214,31 @@
                     const st = await sRes.json();
                     updateStreamStatusUI(st);
                 }
-            } catch (e) {}
+            } catch {}
         }, 2000);
 
-        setInterval(async () => {
+        async function pollTelemetry() {
             try {
                 const res = await fetch('/api/telemetry');
                 if (res.ok) {
                     const data = await res.json();
                     if (data) {
-                        document.getElementById('tel-cpu').innerText = data.cpu_usage;
-                        document.getElementById('tel-cputemp').innerText = data.cpu_temp > 0 ? (data.cpu_temp + ' °C') : 'N/A';
-                        document.getElementById('tel-gputemp').innerText = data.gpu_temp > 0 ? (data.gpu_temp + ' °C') : 'N/A';
-                        document.getElementById('tel-ram').innerText = data.free_ram.toFixed(1);
+                        const cpuPct = parseFloat(data.cpu_usage) || 0;
+                        document.getElementById('tel-cpu').textContent = data.cpu_usage;
+                        document.getElementById('tel-cputemp').textContent = data.cpu_temp > 0 ? `${data.cpu_temp.toFixed(1)} °C` : 'N/A';
+                        document.getElementById('tel-gputemp').textContent = data.gpu_temp > 0 ? `${data.gpu_temp.toFixed(1)} °C` : 'N/A';
+                        document.getElementById('tel-gpuname').textContent = data.gpu_name ? `GPU // ${data.gpu_name}` : 'GPU // --';
+                        document.getElementById('tel-ram').textContent = data.free_ram.toFixed(1);
+                        updateCpuBar(cpuPct);
                         if (data.top_procs && data.top_procs.length > 0) {
-                            document.getElementById('tel-proc').innerText = `${data.top_procs[0].name} (${data.top_procs[0].cpu_percent.toFixed(1)}%)`;
+                            document.getElementById('tel-proc').textContent = `${data.top_procs[0].name} (${data.top_procs[0].cpu_percent.toFixed(1)}%)`;
                         }
                     }
                 }
-            } catch (e) {}
-        }, 1500);
+            } catch {}
+        }
+        pollTelemetry();
+        setInterval(pollTelemetry, 1500);
 
         async function fetchLogs() {
             const viewer = document.getElementById('log-viewer');
@@ -445,14 +1260,16 @@
             const viewer = document.getElementById('log-viewer');
             if (navigator.clipboard) {
                 await navigator.clipboard.writeText(viewer.textContent);
-                alert('Logs copied to clipboard.');
+                showToast('Logs copied to clipboard.');
+            } else {
+                showToast('Clipboard API unavailable in this browser.', 'error');
             }
         }
 
-        window.onload = () => {
+        window.addEventListener('load', () => {
             loadData();
             fetchLogs();
-        };
+        });
     </script>
 </body>
 </html>
