@@ -151,8 +151,10 @@ jobs:
             "${{ matrix.image }}" \
             bash -euo pipefail -c '
               export DEBIAN_FRONTEND=noninteractive
+              DEB_FILE=$(find /pkg -type f -name "*.deb" -print -quit)
+              test -n "$DEB_FILE"
               apt-get update
-              apt-get install -y --no-install-recommends /pkg/*.deb curl xvfb xauth dbus
+              apt-get install -y --no-install-recommends "$DEB_FILE" curl xvfb xauth dbus
               /scripts/smoke-test-linux.sh
             '
 
@@ -164,7 +166,9 @@ jobs:
             -v "$PWD/scripts:/scripts:ro" \
             "${{ matrix.image }}" \
             bash -euo pipefail -c '
-              dnf install -y --allowerasing /pkg/*.rpm xorg-x11-server-Xvfb xauth dbus-daemon
+              RPM_FILE=$(find /pkg -type f -name "*.rpm" -print -quit)
+              test -n "$RPM_FILE"
+              dnf install -y --allowerasing "$RPM_FILE" xorg-x11-server-Xvfb xauth dbus-daemon
               /scripts/smoke-test-linux.sh
             '
 
@@ -178,9 +182,10 @@ jobs:
               pacman -Syu --noconfirm base-devel rust git gtk3 xdotool libayatana-appindicator curl xorg-server-xvfb xorg-xauth dbus
               useradd -m builder
               cp -a /src /tmp/build
-              chown -R builder:builder /tmp/build
-              su - builder -c "cd /tmp/build/sysmon-server/packaging && makepkg -f --noconfirm"
-              pacman -U --noconfirm /tmp/build/sysmon-server/packaging/sysmon-server-[0-9]*.pkg.tar.*
+              mkdir -p /tmp/makepkg-build /tmp/makepkg-out
+              chown -R builder:builder /tmp/build /tmp/makepkg-build /tmp/makepkg-out
+              su - builder -c "cd /tmp/build/sysmon-server/packaging && BUILDDIR=/tmp/makepkg-build PKGDEST=/tmp/makepkg-out makepkg -f --noconfirm"
+              pacman -U --noconfirm /tmp/makepkg-out/sysmon-server-[0-9]*.pkg.tar.*
               /src/scripts/smoke-test-linux.sh
             '
 
