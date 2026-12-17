@@ -13,13 +13,13 @@ axum = "0.8.9"
 open = "5.3"
 tao = "0.24"
 image = "0.25.10"
-muda = "0.19.3"
+muda = { version = "0.19.3", default-features = false, features = ["gtk"] }
 reqwest = "0.13.4"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 sysinfo = "0.38.4"
 tokio = { version = "1.53.1", features = ["full"] }
-tray-icon = "0.24.1"
+tray-icon = { version = "0.24.1", default-features = false, features = ["gtk"] }
 dirs = "6.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }

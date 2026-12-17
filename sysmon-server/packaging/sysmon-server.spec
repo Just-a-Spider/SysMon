@@ -3,7 +3,7 @@ Version:        0.3.6
 Release:        1%{?dist}
 Summary:        SysMon Server for Nintendo 3DS Companion
 License:        MIT
-BuildRequires:  gtk3-devel, libxdo-devel
+BuildRequires:  gtk3-devel
 Requires:       libayatana-appindicator3.so.1()(64bit)
 
 %description

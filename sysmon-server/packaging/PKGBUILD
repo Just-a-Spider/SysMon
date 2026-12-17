@@ -6,9 +6,9 @@ pkgdesc="Background telemetry daemon, uinput gamepad driver, and macro engine fo
 arch=('x86_64')
 url="https://github.com/Just-a-Spider/SysMon"
 license=('MIT')
-depends=('gtk3' 'xdotool' 'libayatana-appindicator')
+depends=('gtk3' 'libayatana-appindicator')
 makedepends=('cargo' 'pkgconf')
-options=('!debug')
+options=('!lto' '!debug')
 optdepends=(
     'pipewire: Experimental screen streaming (CAM tab)'
     'xdg-desktop-portal: Screencast portal integration'

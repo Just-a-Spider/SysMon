@@ -43,7 +43,7 @@ jobs:
       - name: Install Linux Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libxdo-dev libasound2-dev libudev-dev
+          sudo apt-get install -y libgtk-3-dev libasound2-dev libudev-dev
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -148,7 +148,7 @@ jobs:
             -v "$PWD:/src:ro" \
             "${{ matrix.image }}" \
             bash -euo pipefail -c '
-              pacman -Syu --noconfirm base-devel rust git gtk3 xdotool libayatana-appindicator curl xorg-server-xvfb xorg-xauth dbus
+              pacman -Syu --noconfirm base-devel rust git gtk3 libayatana-appindicator curl xorg-server-xvfb xorg-xauth dbus
               useradd -m builder
               cp -a /src /tmp/build
               mkdir -p /tmp/makepkg-build /tmp/makepkg-out

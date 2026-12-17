@@ -11,7 +11,7 @@ cd "$SCRIPT_DIR"
 # 1. Check dependencies
 echo ":: Checking build dependencies..."
 MISSING_PKGS=()
-for pkg in cargo gtk3 xdotool libayatana-appindicator; do
+for pkg in cargo gtk3 libayatana-appindicator; do
     if ! pacman -Qi "$pkg" &>/dev/null; then
         MISSING_PKGS+=("$pkg")
     fi
