@@ -25,7 +25,7 @@ struct ServerState {
     app_state: Arc<Mutex<AppState>>,
     sys_poller: Arc<Mutex<SysPoller>>,
     running_macros: Arc<Mutex<HashSet<String>>>,
-    enigo: Arc<tokio::sync::Mutex<enigo::Enigo>>,
+    enigo: Option<Arc<tokio::sync::Mutex<enigo::Enigo>>>,
 }
 
 pub async fn run_server(state: Arc<Mutex<AppState>>, port: u16) {
@@ -114,11 +114,25 @@ pub async fn run_server(state: Arc<Mutex<AppState>>, port: u16) {
         });
     }
 
+    let enigo = match enigo::Enigo::new(&enigo::Settings::default()) {
+        Ok(e) => {
+            tracing::debug!("Input simulator (enigo) initialized successfully");
+            Some(Arc::new(tokio::sync::Mutex::new(e)))
+        }
+        Err(e) => {
+            tracing::warn!(
+                "Could not initialize input simulator (enigo): {:?}. Key/text macros are disabled; telemetry, cmd/open macros, and virtual gamepad continue normally.",
+                e
+            );
+            None
+        }
+    };
+
     let srv_state = ServerState {
         app_state: state,
         sys_poller,
         running_macros,
-        enigo: Arc::new(tokio::sync::Mutex::new(enigo::Enigo::new(&enigo::Settings::default()).unwrap())),
+        enigo,
     };
 
     let poller_srv = srv_state.clone();
@@ -152,8 +166,16 @@ pub async fn run_server(state: Arc<Mutex<AppState>>, port: u16) {
     });
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
-    tracing::info!("TCP Server listening on {}", addr);
-    let listener = TcpListener::bind(addr).await.unwrap();
+    let listener = match TcpListener::bind(addr).await {
+        Ok(l) => {
+            tracing::info!("TCP Server listening on {}", addr);
+            l
+        }
+        Err(e) => {
+            tracing::error!("Failed to bind TCP Server on {}: {}", addr, e);
+            return;
+        }
+    };
 
     loop {
         tokio::select! {
@@ -293,7 +315,7 @@ async fn handle_message(srv: &ServerState, msg: ClientMessage) {
         "media" => {
             if let Some(btn) = msg.btn {
                 tracing::info!("[SysMon Server] Dispatching media command: '{}'", btn);
-                crate::sys::media_command(&btn, Some(srv.enigo.clone())).await;
+                crate::sys::media_command(&btn, srv.enigo.clone()).await;
             }
         },
         "kill" => {

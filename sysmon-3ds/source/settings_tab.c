@@ -33,8 +33,11 @@ static const SwatchColor s_pal[] = {
     {"MAROON",  14,   6,   6},
     {"NAVY",     6,   9,  16},
     {"SLATE",   18,  24,  32},
+    {"MATCHA", 191, 195,  99},
+    {"TITAN",  212, 212, 216},
+    {"GRAPH",   44,  44,  46},
 };
-#define PAL_COUNT 12
+#define PAL_COUNT 15
 // Palette field names (BG, PANEL, AC1, AC2, DNG = indices 0..4)
 static const char *s_field_names[] = {"BG", "PANEL", "AC1", "AC2", "DNG"};
 #define EDITOR_FIELDS 5

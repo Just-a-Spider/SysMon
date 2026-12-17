@@ -130,12 +130,158 @@ impl AppState {
     }
 }
 
-fn create_tray_icon() -> Icon {
+fn has_headless_flag<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter()
+        .any(|a| matches!(a.as_ref(), "--headless" | "--no-tray"))
+}
+
+fn extract_panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(s) = payload.downcast_ref::<&str>() {
+        (*s).to_string()
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "unknown panic".to_string()
+    }
+}
+
+fn create_tray_icon() -> Result<Icon, String> {
     let icon_data = include_bytes!("../../sysmon-3ds/icon.png");
-    let img = image::load_from_memory(icon_data).unwrap().into_rgba8();
+    let img = image::load_from_memory(icon_data)
+        .map_err(|e| format!("Failed to decode embedded icon: {}", e))?
+        .into_rgba8();
     let width = img.width();
     let height = img.height();
-    Icon::from_rgba(img.into_raw(), width, height).unwrap()
+    Icon::from_rgba(img.into_raw(), width, height)
+        .map_err(|e| format!("Failed to build tray icon: {}", e))
+}
+
+struct TrayUi {
+    event_loop: tao::event_loop::EventLoop<()>,
+    tray_icon: tray_icon::TrayIcon,
+    web_i: MenuItem,
+    logs_i: MenuItem,
+    start_i: MenuItem,
+    stop_i: MenuItem,
+    quit_i: MenuItem,
+    #[cfg(feature = "cam")]
+    status_i: MenuItem,
+    #[cfg(feature = "cam")]
+    source_i: MenuItem,
+    #[cfg(feature = "cam")]
+    pick_os_i: MenuItem,
+    #[cfg(feature = "cam")]
+    toggle_stream_i: MenuItem,
+    #[cfg(feature = "cam")]
+    zoom_i: MenuItem,
+    #[cfg(feature = "cam")]
+    next_src_i: MenuItem,
+    #[cfg(feature = "cam")]
+    prev_src_i: MenuItem,
+}
+
+fn init_tray_ui() -> Result<TrayUi, String> {
+    let event_loop = EventLoopBuilder::new().build();
+
+    let tray_menu = Menu::new();
+    #[cfg(feature = "cam")]
+    let status_i = MenuItem::new("Stream: STANDBY", false, None);
+    #[cfg(feature = "cam")]
+    let source_i = MenuItem::new("Source: None Selected", false, None);
+    #[cfg(feature = "cam")]
+    let pick_os_i = MenuItem::new("Choose Window / Screen (OS Dialog)...", true, None);
+    #[cfg(feature = "cam")]
+    let toggle_stream_i = MenuItem::new("Start Screen Sharing", true, None);
+    #[cfg(feature = "cam")]
+    let zoom_i = MenuItem::new("Zoom: FIT (Triangle)", true, None);
+    #[cfg(feature = "cam")]
+    let next_src_i = MenuItem::new("Stream: Next Monitor", true, None);
+    #[cfg(feature = "cam")]
+    let prev_src_i = MenuItem::new("Stream: Prev Monitor", true, None);
+
+    let web_i = MenuItem::new("Open Web Config", true, None);
+    let logs_i = MenuItem::new("Open Log File", true, None);
+    let start_i = MenuItem::new("Start Server", true, None);
+    let stop_i = MenuItem::new("Stop Server", true, None);
+    let quit_i = MenuItem::new("Quit", true, None);
+
+    #[cfg(feature = "cam")]
+    {
+        let _ = tray_menu.append(&status_i);
+        let _ = tray_menu.append(&source_i);
+        let _ = tray_menu.append(&PredefinedMenuItem::separator());
+        let _ = tray_menu.append(&pick_os_i);
+        let _ = tray_menu.append(&toggle_stream_i);
+        let _ = tray_menu.append(&zoom_i);
+        let _ = tray_menu.append(&next_src_i);
+        let _ = tray_menu.append(&prev_src_i);
+        let _ = tray_menu.append(&PredefinedMenuItem::separator());
+    }
+
+    let _ = tray_menu.append(&web_i);
+    let _ = tray_menu.append(&logs_i);
+    let _ = tray_menu.append(&start_i);
+    let _ = tray_menu.append(&stop_i);
+    let _ = tray_menu.append(&PredefinedMenuItem::separator());
+    let _ = tray_menu.append(&quit_i);
+
+    let tray_icon = TrayIconBuilder::new()
+        .with_menu(Box::new(tray_menu))
+        .with_tooltip("SysMon Companion")
+        .with_icon(create_tray_icon()?)
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    Ok(TrayUi {
+        event_loop,
+        tray_icon,
+        web_i,
+        logs_i,
+        start_i,
+        stop_i,
+        quit_i,
+        #[cfg(feature = "cam")]
+        status_i,
+        #[cfg(feature = "cam")]
+        source_i,
+        #[cfg(feature = "cam")]
+        pick_os_i,
+        #[cfg(feature = "cam")]
+        toggle_stream_i,
+        #[cfg(feature = "cam")]
+        zoom_i,
+        #[cfg(feature = "cam")]
+        next_src_i,
+        #[cfg(feature = "cam")]
+        prev_src_i,
+    })
+}
+
+fn try_init_tray_ui() -> Result<TrayUi, String> {
+    let prev_hook = Arc::new(std::panic::take_hook());
+    let hook_clone = prev_hook.clone();
+    let main_tid = std::thread::current().id();
+
+    std::panic::set_hook(Box::new(move |info| {
+        if std::thread::current().id() != main_tid {
+            hook_clone(info);
+        }
+    }));
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(init_tray_ui));
+
+    std::panic::set_hook(Box::new(move |info| {
+        prev_hook(info);
+    }));
+
+    match result {
+        Ok(inner) => inner,
+        Err(payload) => Err(extract_panic_message(payload)),
+    }
 }
 
 fn main() {
@@ -144,16 +290,35 @@ fn main() {
     tracing::info!("SysMon Server v{} initializing...", env!("CARGO_PKG_VERSION"));
     tracing::info!("Configuration & log directory: {:?}", config_dir);
 
+    let headless_requested = has_headless_flag(std::env::args().skip(1));
+
     #[cfg(target_os = "linux")]
-    {
-        // On Wayland compositors (COSMIC, GNOME, KDE), libayatana-appindicator / GtkStatusIcon
-        // requires the X11/XWayland backend to connect with StatusNotifierWatcher
-        // and avoid Gtk-CRITICAL scale factor assertion failures.
-        gtk::gdk::set_allowed_backends("x11");
-        if let Err(e) = gtk::init() {
-            tracing::error!("Failed to initialize GTK: {}", e);
+    let gui_available = if headless_requested {
+        tracing::info!("Headless mode requested via CLI flag; system tray disabled.");
+        false
+    } else {
+        let has_display = std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty())
+            || std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+        if !has_display {
+            tracing::warn!("No DISPLAY or WAYLAND_DISPLAY detected; starting in headless mode (system tray disabled).");
+            false
+        } else {
+            // On Wayland compositors (COSMIC, GNOME, KDE), libayatana-appindicator / GtkStatusIcon
+            // requires the X11/XWayland backend to connect with StatusNotifierWatcher
+            // and avoid Gtk-CRITICAL scale factor assertion failures.
+            gtk::gdk::set_allowed_backends("x11");
+            match gtk::init() {
+                Ok(()) => true,
+                Err(e) => {
+                    tracing::warn!("Failed to initialize GTK ({}); starting in headless mode (system tray disabled).", e);
+                    false
+                }
+            }
         }
-    }
+    };
+
+    #[cfg(not(target_os = "linux"))]
+    let gui_available = !headless_requested;
 
     let config_path = config_dir.join("config.json");
     let mut config = AppConfig::default();
@@ -176,6 +341,7 @@ fn main() {
     }
 
     let initial_stream_port = config.stream_port;
+    let web_port_for_log = config.web_port;
     let streamer_state = Arc::new(streamer::StreamerState::new(initial_stream_port));
 
     let state = Arc::new(Mutex::new(AppState {
@@ -198,8 +364,8 @@ fn main() {
     let streamer_state_clone = streamer_state.clone();
     let streamer_app_state = state.clone();
 
-    std::thread::spawn(move || {
-        let rt = tokio::runtime::Runtime::new().unwrap();
+    let server_thread = std::thread::spawn(move || {
+        let rt = tokio::runtime::Runtime::new().expect("Failed to create Tokio runtime");
         rt.block_on(async {
             // Listen for SIGINT / Ctrl+C in terminal console
             tokio::spawn(async {
@@ -281,56 +447,54 @@ fn main() {
         });
     });
 
-    let event_loop = EventLoopBuilder::new().build();
+    let tray_ui = if gui_available {
+        match try_init_tray_ui() {
+            Ok(ui) => Some(ui),
+            Err(reason) => {
+                tracing::warn!("System tray unavailable ({}). Continuing in headless mode.", reason);
+                #[cfg(target_os = "linux")]
+                if reason.to_ascii_lowercase().contains("appindicator") {
+                    tracing::warn!(
+                        "Install AppIndicator runtime library to enable the system tray (Debian/Ubuntu: 'sudo apt install libayatana-appindicator3-1', Fedora: 'sudo dnf install libayatana-appindicator-gtk3', Arch: 'sudo pacman -S libayatana-appindicator')."
+                    );
+                }
+                None
+            }
+        }
+    } else {
+        None
+    };
 
-    let tray_menu = Menu::new();
-    #[cfg(feature = "cam")]
-    let status_i = MenuItem::new("Stream: STANDBY", false, None);
-    #[cfg(feature = "cam")]
-    let source_i = MenuItem::new("Source: None Selected", false, None);
-    #[cfg(feature = "cam")]
-    let pick_os_i = MenuItem::new("Choose Window / Screen (OS Dialog)...", true, None);
-    #[cfg(feature = "cam")]
-    let toggle_stream_i = MenuItem::new("Start Screen Sharing", true, None);
-    #[cfg(feature = "cam")]
-    let zoom_i = MenuItem::new("Zoom: FIT (Triangle)", true, None);
-    #[cfg(feature = "cam")]
-    let next_src_i = MenuItem::new("Stream: Next Monitor", true, None);
-    #[cfg(feature = "cam")]
-    let prev_src_i = MenuItem::new("Stream: Prev Monitor", true, None);
-
-    let web_i = MenuItem::new("Open Web Config", true, None);
-    let logs_i = MenuItem::new("Open Log File", true, None);
-    let start_i = MenuItem::new("Start Server", true, None);
-    let stop_i = MenuItem::new("Stop Server", true, None);
-    let quit_i = MenuItem::new("Quit", true, None);
-    
-    #[cfg(feature = "cam")]
-    {
-        let _ = tray_menu.append(&status_i);
-        let _ = tray_menu.append(&source_i);
-        let _ = tray_menu.append(&PredefinedMenuItem::separator());
-        let _ = tray_menu.append(&pick_os_i);
-        let _ = tray_menu.append(&toggle_stream_i);
-        let _ = tray_menu.append(&zoom_i);
-        let _ = tray_menu.append(&next_src_i);
-        let _ = tray_menu.append(&prev_src_i);
-        let _ = tray_menu.append(&PredefinedMenuItem::separator());
-    }
-
-    let _ = tray_menu.append(&web_i);
-    let _ = tray_menu.append(&logs_i);
-    let _ = tray_menu.append(&start_i);
-    let _ = tray_menu.append(&stop_i);
-    let _ = tray_menu.append(&PredefinedMenuItem::separator());
-    let _ = tray_menu.append(&quit_i);
-    
-    let _tray_icon = TrayIconBuilder::new()
-        .with_menu(Box::new(tray_menu))
-        .with_tooltip("SysMon Companion")
-        .with_icon(create_tray_icon())
-        .build()
-        .unwrap();
+    let Some(TrayUi {
+        event_loop,
+        tray_icon: _tray_icon,
+        web_i,
+        logs_i,
+        start_i,
+        stop_i,
+        quit_i,
+        #[cfg(feature = "cam")]
+        status_i,
+        #[cfg(feature = "cam")]
+        source_i,
+        #[cfg(feature = "cam")]
+        pick_os_i,
+        #[cfg(feature = "cam")]
+        toggle_stream_i,
+        #[cfg(feature = "cam")]
+        zoom_i,
+        #[cfg(feature = "cam")]
+        next_src_i,
+        #[cfg(feature = "cam")]
+        prev_src_i,
+    }) = tray_ui else {
+        tracing::info!(
+            "SysMon Server running in headless mode (no system tray). Web config: http://127.0.0.1:{}/config - press Ctrl+C to stop.",
+            web_port_for_log
+        );
+        let _ = server_thread.join();
+        return;
+    };
 
     let menu_channel = MenuEvent::receiver();
     let _tray_channel = TrayIconEvent::receiver();
@@ -341,6 +505,7 @@ fn main() {
     let mut last_tray_update = std::time::Instant::now();
 
     event_loop.run(move |_, _, control_flow| {
+        let _ = &_tray_icon;
         *control_flow = ControlFlow::WaitUntil(std::time::Instant::now() + std::time::Duration::from_millis(100));
 
         // Periodic dynamic tray update (every 250ms, if cam enabled)
@@ -439,4 +604,29 @@ fn main() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_create_tray_icon_decodes_embedded_png() {
+        assert!(create_tray_icon().is_ok());
+    }
+
+    #[test]
+    fn test_has_headless_flag() {
+        assert!(has_headless_flag(["--headless"]));
+        assert!(has_headless_flag(["--foo", "--no-tray"]));
+        assert!(!has_headless_flag(["--port", "7341"]));
+        assert!(!has_headless_flag::<[&str; 0], &str>([]));
+    }
+
+    #[test]
+    fn test_extract_panic_message() {
+        assert_eq!(extract_panic_message(Box::new("boom")), "boom");
+        assert_eq!(extract_panic_message(Box::new(String::from("oops"))), "oops");
+        assert_eq!(extract_panic_message(Box::new(42i32)), "unknown panic");
+    }
 }

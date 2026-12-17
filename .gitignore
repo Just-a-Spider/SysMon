@@ -23,4 +23,5 @@ sysmon-web/.angular/
 
 # Other
 assets/avatar.png
-.deckforge/
+.agents/
+.specify/

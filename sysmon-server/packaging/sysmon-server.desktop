@@ -2,7 +2,7 @@
 Name=SysMon Server
 Comment=Hardware Companion Server for 3DS
 Exec=sysmon-server
-Icon=sysmon
+Icon=sysmon-server
 Terminal=false
 Type=Application
 Categories=System;Monitor;

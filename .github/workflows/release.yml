@@ -64,8 +64,9 @@ jobs:
           workspaces: sysmon-server -> target
 
       - name: Install Packaging Tools
-        run: |
-          cargo install cargo-deb cargo-generate-rpm
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb,cargo-generate-rpm
 
       - name: Build Standard Release Binary
         run: |
@@ -110,6 +111,79 @@ jobs:
           name: linux-release
           path: linux_dist/*
 
+  verify-linux-packages:
+    name: Verify Linux Install (${{ matrix.name }})
+    needs: [build-linux]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: debian-trixie
+            image: "debian:trixie"
+            pkg_type: deb
+          - name: ubuntu-24.04
+            image: "ubuntu:24.04"
+            pkg_type: deb
+          - name: fedora-latest
+            image: "fedora:latest"
+            pkg_type: rpm
+          - name: archlinux
+            image: "archlinux:latest"
+            pkg_type: arch
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Download Linux Release Artifacts
+        if: matrix.pkg_type != 'arch'
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-release
+          path: pkg
+
+      - name: Verify Debian/Ubuntu Package
+        if: matrix.pkg_type == 'deb'
+        run: |
+          docker run --rm \
+            -v "$PWD/pkg:/pkg:ro" \
+            -v "$PWD/scripts:/scripts:ro" \
+            "${{ matrix.image }}" \
+            bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends /pkg/*.deb curl xvfb xauth dbus
+              /scripts/smoke-test-linux.sh
+            '
+
+      - name: Verify Fedora RPM Package
+        if: matrix.pkg_type == 'rpm'
+        run: |
+          docker run --rm \
+            -v "$PWD/pkg:/pkg:ro" \
+            -v "$PWD/scripts:/scripts:ro" \
+            "${{ matrix.image }}" \
+            bash -euo pipefail -c '
+              dnf install -y --allowerasing /pkg/*.rpm xorg-x11-server-Xvfb xauth dbus-daemon
+              /scripts/smoke-test-linux.sh
+            '
+
+      - name: Verify Arch Linux PKGBUILD
+        if: matrix.pkg_type == 'arch'
+        run: |
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            "${{ matrix.image }}" \
+            bash -euo pipefail -c '
+              pacman -Syu --noconfirm base-devel rust git gtk3 xdotool libayatana-appindicator curl xorg-server-xvfb xorg-xauth dbus
+              useradd -m builder
+              cp -a /src /tmp/build
+              chown -R builder:builder /tmp/build
+              su - builder -c "cd /tmp/build/sysmon-server/packaging && makepkg -f --noconfirm"
+              pacman -U --noconfirm /tmp/build/sysmon-server/packaging/sysmon-server-[0-9]*.pkg.tar.*
+              /src/scripts/smoke-test-linux.sh
+            '
+
   build-windows:
     name: Build Windows Release
     runs-on: windows-latest
@@ -148,7 +222,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-3ds, build-linux, build-windows]
+    needs: [build-3ds, build-linux, build-windows, verify-linux-packages]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository

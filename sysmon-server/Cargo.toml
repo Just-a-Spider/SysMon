@@ -1,6 +1,6 @@
 [package]
 name = "sysmon-server"
-version = "0.3.5"
+version = "0.3.6"
 edition = "2024"
 license = "MIT"
 description = "SysMon Server for Nintendo 3DS Companion"
@@ -62,8 +62,23 @@ assets = [
     { source = "target/release/sysmon-server", dest = "/usr/bin/sysmon-server", mode = "755" },
     { source = "packaging/sysmon-server.desktop", dest = "/usr/share/applications/sysmon-server.desktop", mode = "644" },
     { source = "packaging/99-sysmon-uinput.rules", dest = "/usr/lib/udev/rules.d/99-sysmon-uinput.rules", mode = "644" },
-    { source = "../sysmon-3ds/icon.png", dest = "/usr/share/icons/hicolor/512x512/apps/sysmon-server.png", mode = "644" }
+    { source = "packaging/sysmon-uinput.conf", dest = "/usr/lib/modules-load.d/sysmon-uinput.conf", mode = "644" },
+    { source = "../sysmon-3ds/icon.png", dest = "/usr/share/icons/hicolor/48x48/apps/sysmon-server.png", mode = "644" }
 ]
+post_install_script = """
+if command -v udevadm >/dev/null 2>&1; then
+    udevadm control --reload-rules 2>/dev/null || true
+fi
+if command -v modprobe >/dev/null 2>&1; then
+    modprobe uinput 2>/dev/null || true
+fi
+if command -v udevadm >/dev/null 2>&1; then
+    udevadm trigger --subsystem-match=misc --sysname-match=uinput --action=change 2>/dev/null || true
+fi
+"""
+
+[package.metadata.generate-rpm.requires]
+"libayatana-appindicator3.so.1()(64bit)" = "*"
 
 [package.metadata.generate-rpm.variants.cam]
 name = "sysmon-server-cam"
@@ -72,7 +87,8 @@ assets = [
     { source = "target/release/sysmon-server", dest = "/usr/bin/sysmon-server", mode = "755" },
     { source = "packaging/sysmon-server.desktop", dest = "/usr/share/applications/sysmon-server.desktop", mode = "644" },
     { source = "packaging/99-sysmon-uinput.rules", dest = "/usr/lib/udev/rules.d/99-sysmon-uinput.rules", mode = "644" },
-    { source = "../sysmon-3ds/icon.png", dest = "/usr/share/icons/hicolor/512x512/apps/sysmon-server.png", mode = "644" }
+    { source = "packaging/sysmon-uinput.conf", dest = "/usr/lib/modules-load.d/sysmon-uinput.conf", mode = "644" },
+    { source = "../sysmon-3ds/icon.png", dest = "/usr/share/icons/hicolor/48x48/apps/sysmon-server.png", mode = "644" }
 ]
 
 [package.metadata.deb]
@@ -82,10 +98,13 @@ license-file = ["../LICENSE", "4"]
 extended-description = "SysMon server companion for Nintendo 3DS hardware monitoring and macros"
 section = "utils"
 priority = "optional"
+depends = "$auto, libayatana-appindicator3-1 | libappindicator3-1"
+maintainer-scripts = "packaging/debian"
 assets = [
     ["target/release/sysmon-server", "usr/bin/sysmon-server", "755"],
     ["packaging/sysmon-server.desktop", "usr/share/applications/sysmon-server.desktop", "644"],
-    ["packaging/99-sysmon-uinput.rules", "lib/udev/rules.d/99-sysmon-uinput.rules", "644"],
-    ["../sysmon-3ds/icon.png", "usr/share/icons/hicolor/512x512/apps/sysmon-server.png", "644"],
+    ["packaging/99-sysmon-uinput.rules", "usr/lib/udev/rules.d/99-sysmon-uinput.rules", "644"],
+    ["packaging/sysmon-uinput.conf", "usr/lib/modules-load.d/sysmon-uinput.conf", "644"],
+    ["../sysmon-3ds/icon.png", "usr/share/icons/hicolor/48x48/apps/sysmon-server.png", "644"],
 ]
 

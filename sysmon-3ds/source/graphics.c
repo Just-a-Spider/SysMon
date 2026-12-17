@@ -17,7 +17,17 @@ static C2D_Font customFont;
 // ---------------------------------------------------------------------------
 // Theme preset storage (mutable — loaded from / saved to sysmon_theme.txt)
 // ---------------------------------------------------------------------------
+static const ThemePreset s_sysmon_preset = {
+    "SYSMON",
+     22, 22, 24,   44, 44, 46,   34, 34, 36,
+    191,195, 99,  212,212,216,  224, 82, 68
+};
+
 static ThemePreset s_themes[MAX_THEMES] = {
+    // SYSMON — KUMO Matcha & Titanium on Graphite
+    { "SYSMON",
+       22, 22, 24,   44, 44, 46,   34, 34, 36,
+      191,195, 99,  212,212,216,  224, 82, 68 },
     // NMS — default amber/cyan on near-black
     { "NMS",
        8, 12, 18,   18, 24, 32,   28, 34, 40,
@@ -31,7 +41,7 @@ static ThemePreset s_themes[MAX_THEMES] = {
        6,  9, 16,   14, 20, 34,   22, 30, 48,
        60,200,255,  200,220,240,  180, 60, 40 },
 };
-static int s_theme_count = 3;
+static int s_theme_count = 4;
 
 int g_theme_index = 0;
 
@@ -43,8 +53,9 @@ static const PalEntry s_pal[] = {
     {255,160, 40}, {220, 60, 40}, { 60,220,220}, { 60,200, 80},
     {255,120, 20}, {200,220,240}, {180, 60,220}, {220, 80,140},
     {  8, 12, 18}, { 14,  6,  6}, {  6,  9, 16}, { 18, 24, 32},
+    {191,195, 99}, {212,212,216}, { 44, 44, 46},
 };
-#define PAL_COUNT_INT 12
+#define PAL_COUNT_INT 15
 
 void graphics_palette_color(int idx, u8 *r, u8 *g, u8 *b)
 {
@@ -210,6 +221,18 @@ void graphics_load_themes(void)
     {
         s_theme_count = loaded;
         g_theme_index = (active >= 0 && active < s_theme_count) ? active : 0;
+
+        int has_sysmon = 0;
+        for (int i = 0; i < s_theme_count; i++)
+        {
+            if (strcmp(s_themes[i].name, "SYSMON") == 0)
+            {
+                has_sysmon = 1;
+                break;
+            }
+        }
+        if (!has_sysmon && s_theme_count < MAX_THEMES)
+            s_themes[s_theme_count++] = s_sysmon_preset;
     }
 }
 

@@ -1,4 +1,5 @@
 use sysinfo::{Components, System};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,8 @@ pub struct SysPoller {
     cpu_fan_path: Option<PathBuf>,
     #[allow(dead_code)]
     gpu_fan_path: Option<PathBuf>,
+    #[allow(dead_code)]
+    linux_gpu_names: HashMap<String, String>,
 }
 
 impl SysPoller {
@@ -61,6 +64,8 @@ impl SysPoller {
         let mut cpu_fan_path = None;
         #[allow(unused_mut)]
         let mut gpu_fan_path = None;
+        #[allow(unused_mut)]
+        let mut linux_gpu_names = HashMap::new();
         
         #[cfg(target_os = "linux")]
         if let Ok(entries) = std::fs::read_dir("/sys/class/hwmon/") {
@@ -69,11 +74,17 @@ impl SysPoller {
                 if let Ok(name) = std::fs::read_to_string(path.join("name")) {
                     let name = name.trim().to_lowercase();
                     
-                    if name == "amdgpu" || name.contains("gpu") {
+                    if name == "amdgpu" || name == "nouveau" || name == "radeon" || name.contains("gpu") {
                         if let Some(p) = Self::find_first_file(&path, "fan", "_input") {
                             gpu_fan_path = Some(p);
                         }
-                    } 
+                    }
+
+                    if matches!(name.as_str(), "nouveau" | "amdgpu" | "radeon" | "xe" | "i915") {
+                        if let Some(gpu_name) = probe_linux_hwmon_gpu_name(&path) {
+                            linux_gpu_names.entry(name.clone()).or_insert(gpu_name);
+                        }
+                    }
                     
                     if name == "nct6775" || name == "it87" || name == "nct6798" || name.contains("asus") {
                         let fans = Self::find_all_files(&path, "fan", "_input");
@@ -94,7 +105,8 @@ impl SysPoller {
             sys, 
             components, 
             cpu_fan_path, 
-            gpu_fan_path 
+            gpu_fan_path,
+            linux_gpu_names,
         }
     }
 
@@ -125,15 +137,15 @@ impl SysPoller {
         procs.sort_by(|a, b| b.cpu_percent.partial_cmp(&a.cpu_percent).unwrap_or(std::cmp::Ordering::Equal));
         procs.truncate(5);
 
-        let mut cpu_temp = 0.0;
-        for component in self.components.list() {
-            let label = component.label().to_lowercase();
-            if label.contains("cpu") || label.contains("core") || label.contains("tctl") || label.contains("package") {
-                if cpu_temp == 0.0 {
-                    cpu_temp = component.temperature().unwrap_or(0.0);
-                }
-            }
-        }
+        let sensor_pairs: Vec<(&str, Option<f32>)> = self
+            .components
+            .list()
+            .iter()
+            .map(|c| (c.label(), c.temperature()))
+            .collect();
+
+        #[allow(unused_mut)]
+        let mut cpu_temp = select_cpu_temp(&sensor_pairs);
 
         let amd_data = crate::amd_adl::get_amd_gpu_data();
 
@@ -188,24 +200,8 @@ impl SysPoller {
             }
             (amd.name.clone(), amd.temp)
         } else {
-            let mut fallback_temp = 0.0;
-            let mut fallback_name = crate::win_hw::get_dxgi_gpu_name().unwrap_or_else(|| "GPU".to_string());
-            for component in self.components.list() {
-                let label = component.label().to_lowercase();
-                if label.contains("gpu") || label.contains("edge") || label.contains("junction") || label.contains("amdgpu") {
-                    if fallback_temp == 0.0 {
-                        fallback_temp = component.temperature().unwrap_or(0.0);
-                        if fallback_name == "GPU" {
-                            if label.contains("amd") || label.contains("edge") {
-                                fallback_name = "Radeon".to_string();
-                            } else if label.contains("intel") {
-                                fallback_name = "Intel".to_string();
-                            }
-                        }
-                    }
-                }
-            }
-            (fallback_name, fallback_temp)
+            let dxgi_name = crate::win_hw::get_dxgi_gpu_name();
+            select_fallback_gpu(&sensor_pairs, dxgi_name.as_deref(), &self.linux_gpu_names)
         };
         
         #[cfg(target_os = "linux")]
@@ -714,7 +710,7 @@ fn press_key_combo(combo: &str, enigo: &mut Enigo) {
     }
 }
 
-pub async fn trigger_macro(mac: &MacroDef, enigo: Arc<tokio::sync::Mutex<Enigo>>) {
+pub async fn trigger_macro(mac: &MacroDef, enigo: Option<Arc<tokio::sync::Mutex<Enigo>>>) {
     match mac.kind.as_str() {
         "cmd" => {
             #[cfg(unix)]
@@ -727,16 +723,31 @@ pub async fn trigger_macro(mac: &MacroDef, enigo: Arc<tokio::sync::Mutex<Enigo>>
             }
         }
         "keys" => {
-            let mut e = enigo.lock().await;
-            press_key_combo(&mac.value, &mut e);
+            if let Some(enigo) = enigo {
+                let mut e = enigo.lock().await;
+                press_key_combo(&mac.value, &mut e);
+            } else {
+                tracing::warn!(
+                    "[SysMon Server] Skipping 'keys' macro '{}': input simulator unavailable in current session",
+                    mac.label
+                );
+            }
         }
         "open" => {
             let _ = open::that(&mac.value);
         }
         "text" | "chat" => {
-            let mut e = enigo.lock().await;
-            let _ = e.text(&mac.value);
-            let _ = e.key(Key::Return, Direction::Click);
+            if let Some(enigo) = enigo {
+                let mut e = enigo.lock().await;
+                let _ = e.text(&mac.value);
+                let _ = e.key(Key::Return, Direction::Click);
+            } else {
+                tracing::warn!(
+                    "[SysMon Server] Skipping '{}' macro '{}': input simulator unavailable in current session",
+                    mac.kind,
+                    mac.label
+                );
+            }
         }
         _ => {}
     }
@@ -776,6 +787,277 @@ pub async fn media_command(btn: &str, _enigo: Option<Arc<tokio::sync::Mutex<Enig
                 let _ = e.key(k, Direction::Release);
             }
         }
+    }
+}
+
+#[allow(dead_code)]
+fn parse_pci_slot_from_uevent(content: &str) -> Option<String> {
+    for line in content.lines() {
+        if let Some(slot) = line.strip_prefix("PCI_SLOT_NAME=") {
+            let trimmed = slot.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
+}
+
+#[allow(dead_code)]
+fn clean_gpu_display_name(raw: &str) -> String {
+    let bracket_part = raw
+        .find('[')
+        .and_then(|start| raw[start + 1..].find(']').map(|end| &raw[start + 1..start + 1 + end]))
+        .unwrap_or(raw);
+
+    let mut s = bracket_part
+        .replace("NVIDIA Corporation ", "")
+        .replace("NVIDIA GeForce ", "")
+        .replace("GeForce ", "")
+        .replace("AMD Radeon ", "Radeon ")
+        .replace("Advanced Micro Devices ", "")
+        .replace("with Max-Q Design", "Max-Q")
+        .replace("Mobile / Max-Q", "Max-Q")
+        .replace("Laptop GPU", "");
+
+    if let Some((first, _)) = s.split_once(" / ") {
+        s = first.to_string();
+    }
+
+    let collapsed = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = collapsed.trim();
+    trimmed.chars().take(28).collect()
+}
+
+#[allow(dead_code)]
+fn parse_lspci_mm_gpu_name(line: &str) -> Option<String> {
+    let mut quoted = Vec::new();
+    let mut in_quotes = false;
+    let mut cur = String::new();
+
+    for ch in line.chars() {
+        if ch == '"' {
+            if in_quotes {
+                quoted.push(std::mem::take(&mut cur));
+                in_quotes = false;
+            } else {
+                in_quotes = true;
+            }
+        } else if in_quotes {
+            cur.push(ch);
+        }
+    }
+
+    let device = quoted.get(2)?;
+    let cleaned = clean_gpu_display_name(device);
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn probe_linux_hwmon_gpu_name(hwmon_path: &Path) -> Option<String> {
+    let uevent = std::fs::read_to_string(hwmon_path.join("device").join("uevent")).ok()?;
+    let slot = parse_pci_slot_from_uevent(&uevent)?;
+    let out = Command::new("lspci").args(["-mm", "-s", &slot]).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let first_line = stdout.lines().next()?;
+    parse_lspci_mm_gpu_name(first_line)
+}
+
+fn select_cpu_temp(sensors: &[(&str, Option<f32>)]) -> f32 {
+    for (raw_label, temp_opt) in sensors {
+        let label = raw_label.to_lowercase();
+        if label.contains("tctl") || label.contains("tdie") || label.contains("package") || label.contains("cpu package") {
+            if let Some(t) = temp_opt {
+                if *t > 0.0 {
+                    return *t;
+                }
+            }
+        }
+    }
+
+    for (raw_label, temp_opt) in sensors {
+        let label = raw_label.to_lowercase();
+        if label.contains("cpu") || label.contains("core") {
+            if let Some(t) = temp_opt {
+                if *t > 0.0 {
+                    return *t;
+                }
+            }
+        }
+    }
+
+    0.0
+}
+
+fn classify_gpu_sensor(label: &str) -> Option<(&'static str, &'static str)> {
+    if label.contains("nouveau") {
+        Some(("nouveau", "NVIDIA"))
+    } else if label.contains("radeon") {
+        Some(("radeon", "Radeon"))
+    } else if label.contains("amdgpu") || label.contains("amd") || label.contains("edge") || label.contains("junction") {
+        Some(("amdgpu", "Radeon"))
+    } else if label.contains("intel") || label.contains("i915") || label.contains("xe") {
+        Some(("i915", "Intel"))
+    } else if label.contains("gpu") {
+        Some(("gpu", "GPU"))
+    } else {
+        None
+    }
+}
+
+fn select_fallback_gpu(
+    sensors: &[(&str, Option<f32>)],
+    dxgi_name: Option<&str>,
+    linux_gpu_names: &HashMap<String, String>,
+) -> (String, f32) {
+    let mut fallback_temp = 0.0f32;
+    let mut matched_driver: Option<&'static str> = None;
+    let mut inferred_name: Option<&'static str> = None;
+
+    for (raw_label, temp_opt) in sensors {
+        let label = raw_label.to_lowercase();
+        let Some((driver_key, vendor_name)) = classify_gpu_sensor(&label) else {
+            continue;
+        };
+
+        if matched_driver.is_none() {
+            matched_driver = Some(driver_key);
+            inferred_name = Some(vendor_name);
+        }
+
+        if fallback_temp == 0.0 {
+            if let Some(t) = temp_opt {
+                if *t > 0.0 && *t < 150.0 {
+                    fallback_temp = *t;
+                    matched_driver = Some(driver_key);
+                    inferred_name = Some(vendor_name);
+                }
+            }
+        }
+    }
+
+    let gpu_name = if let Some(name) = dxgi_name.filter(|n| !n.is_empty()) {
+        name.to_string()
+    } else if let Some(name) = matched_driver.and_then(|drv| linux_gpu_names.get(drv)) {
+        name.clone()
+    } else if let Some(name) = ["nouveau", "amdgpu", "radeon", "xe", "i915"]
+        .iter()
+        .find_map(|drv| linux_gpu_names.get(*drv))
+    {
+        name.clone()
+    } else if let Some(name) = inferred_name {
+        name.to_string()
+    } else {
+        "GPU".to_string()
+    };
+
+    (gpu_name, fallback_temp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_select_cpu_temp_prefers_package_over_core() {
+        let sensors = [
+            ("nouveau temp1", None),
+            ("asus temp1", Some(36.05)),
+            ("acpitz temp1", Some(36.0)),
+            ("coretemp Core 0", Some(37.0)),
+            ("coretemp Package id 0", Some(38.0)),
+            ("coretemp Core 1", Some(34.0)),
+            ("pch_haswell temp1", Some(32.5)),
+        ];
+        assert_eq!(select_cpu_temp(&sensors), 38.0);
+    }
+
+    #[test]
+    fn test_select_cpu_temp_ryzen_tctl() {
+        let sensors = [
+            ("amdgpu edge", Some(50.0)),
+            ("k10temp Tctl", Some(67.625)),
+        ];
+        assert_eq!(select_cpu_temp(&sensors), 67.625);
+    }
+
+    #[test]
+    fn test_select_cpu_temp_core_fallback() {
+        let sensors = [
+            ("coretemp Core 0", Some(42.0)),
+            ("coretemp Core 1", Some(41.0)),
+        ];
+        assert_eq!(select_cpu_temp(&sensors), 42.0);
+    }
+
+    #[test]
+    fn test_select_fallback_gpu_nouveau_active() {
+        let sensors = [("nouveau temp1", Some(54.5))];
+        let mut names = HashMap::new();
+        names.insert("nouveau".to_string(), "840M".to_string());
+        assert_eq!(
+            select_fallback_gpu(&sensors, None, &names),
+            ("840M".to_string(), 54.5)
+        );
+    }
+
+    #[test]
+    fn test_select_fallback_gpu_nouveau_suspended_pm() {
+        let sensors = [("nouveau temp1", None)];
+        let mut names = HashMap::new();
+        names.insert("nouveau".to_string(), "840M".to_string());
+        assert_eq!(
+            select_fallback_gpu(&sensors, None, &names),
+            ("840M".to_string(), 0.0)
+        );
+
+        let empty_names = HashMap::new();
+        assert_eq!(
+            select_fallback_gpu(&sensors, None, &empty_names),
+            ("NVIDIA".to_string(), 0.0)
+        );
+    }
+
+    #[test]
+    fn test_select_fallback_gpu_amdgpu_edge() {
+        let sensors = [("amdgpu edge", Some(61.0))];
+        let empty_names = HashMap::new();
+        assert_eq!(
+            select_fallback_gpu(&sensors, None, &empty_names),
+            ("Radeon".to_string(), 61.0)
+        );
+    }
+
+    #[test]
+    fn test_parse_pci_slot_from_uevent() {
+        let uevent = "DRIVER=nouveau\nPCI_CLASS=30200\nPCI_SLOT_NAME=0000:01:00.0\n";
+        assert_eq!(
+            parse_pci_slot_from_uevent(uevent),
+            Some("0000:01:00.0".to_string())
+        );
+        assert_eq!(parse_pci_slot_from_uevent("DRIVER=asus\n"), None);
+    }
+
+    #[test]
+    fn test_parse_lspci_mm_gpu_name() {
+        let gtx = r#"01:00.0 "3D controller" "NVIDIA Corporation" "TU117M [GeForce GTX 1650 Mobile / Max-Q]" -ra1 -p00 "ASUSTeK Computer Inc." "Device 149c""#;
+        assert_eq!(parse_lspci_mm_gpu_name(gtx), Some("GTX 1650 Max-Q".to_string()));
+
+        let gf840 = r#"01:00.0 "3D controller" "NVIDIA Corporation" "GM108M [GeForce 840M]" -ra2 -p00 "ASUSTeK Computer Inc." "Device 1234""#;
+        assert_eq!(parse_lspci_mm_gpu_name(gf840), Some("840M".to_string()));
+
+        let vega = r#"08:00.0 "VGA compatible controller" "Advanced Micro Devices, Inc. [AMD/ATI]" "Cezanne [Radeon Vega Series / Radeon Vega Mobile Series]" -rc4 -p00 "ASUSTeK Computer Inc." "Device 149c""#;
+        assert_eq!(
+            parse_lspci_mm_gpu_name(vega),
+            Some("Radeon Vega Series".to_string())
+        );
     }
 }
 

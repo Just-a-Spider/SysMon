@@ -130,7 +130,19 @@ fn log_gpu_probe() {
             for entry in entries.flatten() {
                 let path = entry.path();
                 if let Ok(name) = std::fs::read_to_string(path.join("name")) {
-                    tracing::info!("hwmon device ({:?}): '{}'", path.file_name().unwrap_or_default(), name.trim());
+                    let trimmed = name.trim();
+                    if trimmed.eq_ignore_ascii_case("nouveau") {
+                        let rt_status = std::fs::read_to_string(path.join("device").join("power").join("runtime_status"))
+                            .unwrap_or_default();
+                        if rt_status.trim() == "suspended" {
+                            tracing::info!(
+                                "hwmon device ({:?}): 'nouveau' (runtime PM: suspended - GPU temp reports N/A until discrete GPU wakes)",
+                                path.file_name().unwrap_or_default()
+                            );
+                            continue;
+                        }
+                    }
+                    tracing::info!("hwmon device ({:?}): '{}'", path.file_name().unwrap_or_default(), trimmed);
                 }
             }
         }

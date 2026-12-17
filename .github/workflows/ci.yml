@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  push:
+    branches: [ dev ]
   pull_request:
     branches: [ main, dev ]
   workflow_dispatch:
@@ -14,18 +16,25 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Compile 3DS App
+      - name: Setup 3DS CIA Tools
+        run: |
+          cd sysmon-3ds
+          chmod +x setup_cia_tools.sh
+          ./setup_cia_tools.sh
+
+      - name: Compile 3DS App (.3dsx & .cia)
         run: |
           cd sysmon-3ds
           make clean
-          make
+          make cia
 
-      - name: Verify 3DSX Binary Exists
+      - name: Verify 3DS Artifacts
         run: |
           test -f sysmon-3ds/sysmon-3ds.3dsx
+          test -f sysmon-3ds/sysmon-3ds.cia
 
   check-linux:
-    name: Validate Linux Server
+    name: Validate & Package Linux Server
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -44,11 +53,105 @@ jobs:
         with:
           workspaces: sysmon-server -> target
 
+      - name: Install Packaging Tools
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb,cargo-generate-rpm
+
       - name: Cargo Check & Test
         run: |
           cd sysmon-server
           cargo check
           cargo test
+
+      - name: Build Release & Packages (.deb & .rpm)
+        run: |
+          cd sysmon-server
+          cargo build --release
+          cargo deb --no-build
+          cargo generate-rpm
+
+      - name: Upload Linux Packages for Verification
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          retention-days: 1
+          path: |
+            sysmon-server/target/debian/*.deb
+            sysmon-server/target/generate-rpm/*.rpm
+
+  verify-linux-packages:
+    name: Verify Linux Install (${{ matrix.name }})
+    needs: [check-linux]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: debian-trixie
+            image: "debian:trixie"
+            pkg_type: deb
+          - name: ubuntu-24.04
+            image: "ubuntu:24.04"
+            pkg_type: deb
+          - name: fedora-latest
+            image: "fedora:latest"
+            pkg_type: rpm
+          - name: archlinux
+            image: "archlinux:latest"
+            pkg_type: arch
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Download Linux Packages
+        if: matrix.pkg_type != 'arch'
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+          path: pkg
+
+      - name: Verify Debian/Ubuntu Package
+        if: matrix.pkg_type == 'deb'
+        run: |
+          docker run --rm \
+            -v "$PWD/pkg:/pkg:ro" \
+            -v "$PWD/scripts:/scripts:ro" \
+            "${{ matrix.image }}" \
+            bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends /pkg/*.deb curl xvfb xauth dbus
+              /scripts/smoke-test-linux.sh
+            '
+
+      - name: Verify Fedora RPM Package
+        if: matrix.pkg_type == 'rpm'
+        run: |
+          docker run --rm \
+            -v "$PWD/pkg:/pkg:ro" \
+            -v "$PWD/scripts:/scripts:ro" \
+            "${{ matrix.image }}" \
+            bash -euo pipefail -c '
+              dnf install -y --allowerasing /pkg/*.rpm xorg-x11-server-Xvfb xauth dbus-daemon
+              /scripts/smoke-test-linux.sh
+            '
+
+      - name: Verify Arch Linux PKGBUILD
+        if: matrix.pkg_type == 'arch'
+        run: |
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            "${{ matrix.image }}" \
+            bash -euo pipefail -c '
+              pacman -Syu --noconfirm base-devel rust git gtk3 xdotool libayatana-appindicator curl xorg-server-xvfb xorg-xauth dbus
+              useradd -m builder
+              cp -a /src /tmp/build
+              chown -R builder:builder /tmp/build
+              su - builder -c "cd /tmp/build/sysmon-server/packaging && makepkg -f --noconfirm"
+              pacman -U --noconfirm /tmp/build/sysmon-server/packaging/sysmon-server-[0-9]*.pkg.tar.*
+              /src/scripts/smoke-test-linux.sh
+            '
 
   check-windows:
     name: Validate Windows Server
