@@ -266,6 +266,16 @@ Macros can be created from the Web Config dashboard. Supported actions:
 
 ---
 
+## Support
+
+<p align="center">
+  <a href="https://github.com/sponsors/Just-a-Spider">
+    <img src="assets/kumo_sysmon_sponsors_banner.png" alt="Support SysMon on GitHub Sponsors" width="640" />
+  </a>
+</p>
+
+---
+
 ## Credits & Acknowledgments
 
 - **[devkitPro](https://devkitpro.org/)** & **[libctru](https://github.com/devkitPro/libctru)** for the 3DS homebrew toolchain.
