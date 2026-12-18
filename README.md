@@ -1,9 +1,16 @@
 # SysMon
 
-[![Universal-DB](https://img.shields.io/badge/Universal--DB-SysMon-blue)](https://db.universal-team.net/3ds/sysmon)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Platform: 3DS](https://img.shields.io/badge/Platform-Nintendo%203DS-red)](https://github.com/devkitPro/libctru)
-[![Backend: Rust](https://img.shields.io/badge/Server-Rust%202024-orange)](https://www.rust-lang.org/)
+<p align="center">
+  <img src="assets/github_banner_dark.png" alt="SysMon — Hardware Telemetry & 3DS Macro Deck" width="100%" />
+</p>
+
+<p align="center">
+  <a href="https://db.universal-team.net/3ds/sysmon"><img src="https://img.shields.io/badge/Universal--DB-SysMon-blue" alt="Universal-DB" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
+  <a href="https://github.com/devkitPro/libctru"><img src="https://img.shields.io/badge/Platform-Nintendo%203DS-red" alt="Platform: 3DS" /></a>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Server-Rust%202024-orange" alt="Backend: Rust" /></a>
+  <a href="https://github.com/sponsors/Just-a-Spider"><img src="https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor" /></a>
+</p>
 
 SysMon turns your Nintendo 3DS into a secondary PC telemetry monitor, wireless macro pad, and virtual gamepad controller. Built in Rust and C.
 
