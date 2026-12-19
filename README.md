@@ -10,6 +10,7 @@
   <a href="https://github.com/devkitPro/libctru"><img src="https://img.shields.io/badge/Platform-Nintendo%203DS-red" alt="Platform: 3DS" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Server-Rust%202024-orange" alt="Backend: Rust" /></a>
   <a href="https://github.com/sponsors/Just-a-Spider"><img src="https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor" /></a>
+  <a href="https://ko-fi.com/justaspider"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=ko-fi&logoColor=white" alt="Ko-fi" /></a>
 </p>
 
 SysMon turns your Nintendo 3DS into a secondary PC telemetry monitor, wireless macro pad, and virtual gamepad controller. Built in Rust and C.
@@ -279,6 +280,11 @@ Macros can be created from the Web Config dashboard. Supported actions:
   <a href="https://github.com/sponsors/Just-a-Spider">
     <img src="assets/kumo_sysmon_sponsors_banner.png" alt="Support SysMon on GitHub Sponsors" width="640" />
   </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/sponsors/Just-a-Spider"><img src="https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="GitHub Sponsors" /></a>
+  <a href="https://ko-fi.com/justaspider"><img src="https://img.shields.io/badge/Tip%20on-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Ko-fi" /></a>
 </p>
 
 ---
