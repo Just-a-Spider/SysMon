@@ -1,9 +1,9 @@
 [package]
 name = "sysmon-server"
-version = "0.3.6"
+version = "1.0.0"
 edition = "2024"
 license = "MIT"
-description = "SysMon Server for Nintendo 3DS Companion"
+description = "SysMon Server by KUMO - Nintendo 3DS Hardware Companion"
 [features]
 default = []
 cam = ["dep:xcap", "dep:ashpd", "dep:x11rb", "dep:libc"]
@@ -82,7 +82,7 @@ fi
 
 [package.metadata.generate-rpm.variants.cam]
 name = "sysmon-server-cam"
-summary = "SysMon Server for Nintendo 3DS Companion (with Screen Streaming)"
+summary = "SysMon Server by KUMO - Nintendo 3DS Hardware Companion (with Screen Streaming)"
 assets = [
     { source = "target/release/sysmon-server", dest = "/usr/bin/sysmon-server", mode = "755" },
     { source = "packaging/sysmon-server.desktop", dest = "/usr/share/applications/sysmon-server.desktop", mode = "644" },
@@ -95,7 +95,7 @@ assets = [
 maintainer = "Just-a-Spider"
 copyright = "2026 Just-a-Spider"
 license-file = ["../LICENSE", "4"]
-extended-description = "SysMon server companion for Nintendo 3DS hardware monitoring and macros"
+extended-description = "SysMon by KUMO server companion for Nintendo 3DS hardware monitoring, macros, and virtual gamepad"
 section = "utils"
 priority = "optional"
 depends = "$auto, libayatana-appindicator3-1 | libappindicator3-1"

@@ -171,7 +171,7 @@ all: $(BUILD) $(GFXBUILD) $(DEPSDIR) $(ROMFS_T3XFILES) $(T3XHFILES)
 # Default CIA build (No-Cam lightweight build)
 cia: all
 	./tools/bannertool makebanner -i banner.png -a assets/audio.wav -o banner.bin
-	./tools/bannertool makesmdh -s "SysMon" -l "Hardware Companion" -p "Just-a-Spider" -i icon.png -o icon.bin
+	./tools/bannertool makesmdh -s "SysMon" -l "Hardware Companion by KUMO" -p "KUMO / Just-a-Spider" -i icon.png -o icon.bin
 	./tools/makerom -f cia -o $(TARGET).cia -elf $(OUTPUT).elf -rsf assets/app.rsf -icon icon.bin -banner banner.bin -exefslogo -desc app:7
 	@echo "CIA BUILD COMPLETE: $(TARGET).cia"
 

@@ -369,7 +369,7 @@ fn init_tray_ui() -> Result<TrayUi, String> {
 
     let tray_icon = TrayIconBuilder::new()
         .with_menu(Box::new(tray_menu))
-        .with_tooltip("SysMon Companion")
+        .with_tooltip("SysMon by KUMO")
         .with_icon(create_tray_icon()?)
         .build()
         .map_err(|e| e.to_string())?;

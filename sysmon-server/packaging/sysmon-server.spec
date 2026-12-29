@@ -1,13 +1,13 @@
 Name:           sysmon-server
-Version:        0.3.6
+Version:        1.0.0
 Release:        1%{?dist}
-Summary:        SysMon Server for Nintendo 3DS Companion
+Summary:        SysMon Server by KUMO - Nintendo 3DS Hardware Companion
 License:        MIT
 BuildRequires:  gtk3-devel
 Requires:       libayatana-appindicator3.so.1()(64bit)
 
 %description
-Background telemetry server, gamepad driver, and macro executor for the SysMon 3DS application.
+Background telemetry server, gamepad driver, and macro executor for SysMon by KUMO (Nintendo 3DS).
 
 %build
 # Pre-compiled outside of rpmbuild

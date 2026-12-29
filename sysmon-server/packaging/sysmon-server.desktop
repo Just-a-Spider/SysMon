@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=SysMon Server
-Comment=Hardware Companion Server for 3DS
+Comment=Hardware Companion Server for 3DS by KUMO
 Exec=sysmon-server
 Icon=sysmon-server
 Terminal=false
