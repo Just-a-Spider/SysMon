@@ -264,13 +264,29 @@ Macros can be created from the Web Config dashboard. Supported actions:
 ## Using the 3DS Client
 
 1. **First Launch Connection**:
-   - The app will prompt for your PC's IP address, Port (`7341`), and Auth PIN.
-   - Credentials are saved to `sdmc:/sysmon_profiles.cfg` (backwards-compatible with `sdmc:/sysmon_cfg.txt`).
+   - If `sdmc:/sysmon_cfg.txt` does not exist yet, SysMon starts with a default `HOME` profile (`192.168.0.1`, port `7341`, PIN `1234`) rather than showing an initial setup prompt. Open the **`SET`** tab, select the **SERVER** row, and update your PC's IP address, Port (`7341`), and Auth PIN.
+   - Server profiles and credentials are saved to `sdmc:/sysmon_cfg.txt`.
 2. **Global Hotkeys**:
    - **`START`**: Cleanly disconnect and exit to 3DS HOME Menu / Homebrew Launcher.
    - **`SELECT`**: Toggle Sleep / Low Power Mode (pauses telemetry stream to conserve 3DS battery and network bandwidth).
 3. **Gamepad Emergency Exit**:
    - When using the `CTRL` (Gamepad) tab, hardware button inputs are captured and transmitted to the PC. To release gamepad lock, **hold the top-right corner of the touch screen for 1.5 seconds**.
+
+---
+
+## Uninstalling the 3DS Client
+
+SysMon does not create any custom directories, save data archives (`SaveDataSize: 0KB`), or extdata on the 3DS. To remove it completely:
+
+1. **Remove the application**:
+   - **`.cia` install (HOME Menu / Universal-Updater / FBI):** Go to **System Settings -> Data Management -> Nintendo 3DS -> Software**, select **SysMon**, and choose **Delete** (or delete Title ID `0004000000133700` in FBI). If you copied the installer manually, also remove the leftover `.cia` file (e.g. `sdmc:/cias/sysmon-3ds.cia`).
+   - **`.3dsx` install (Homebrew Launcher):** Delete `sysmon-3ds.3dsx` (and `sysmon-3ds.smdh`, if present) from `sdmc:/3ds/` (or its subfolder inside `sdmc:/3ds/`).
+2. **Delete the configuration files from the root of your SD card** (remove whichever ones exist; they are only created once saved):
+   - `sdmc:/sysmon_cfg.txt` — Server profiles, IP address, port, and Auth PIN
+   - `sdmc:/sysmon_pomo.txt` — Pomodoro timer preset and custom duration
+   - `sdmc:/sysmon_theme.txt` — Theme presets and active theme index
+
+> **Resetting without reinstalling:** If you only want a clean configuration, deleting the three `sysmon_*.txt` files is enough. On the next launch, SysMon reverts to its built-in defaults (it does not trigger a first-launch IP prompt; edit the default `HOME` profile in the **`SET`** tab to reconnect).
 
 ---
 
