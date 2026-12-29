@@ -1,5 +1,6 @@
 #pragma once
 #include <citro2d.h>
+#include "net_core.h"
 
 // ---------------------------------------------------------------------------
 // Tab drawer
@@ -105,3 +106,5 @@ void graphics_draw_tab_drawer(int active_mode, int scroll);
 // SET state passed in so graphics.c stays stateless w.r.t. navigation
 void graphics_draw_frame(int set_sub, int set_row, int preview_idx,
                          int editing, int edit_field, int edit_swatch);
+void graphics_draw_discovery_frame(const DiscoveredServer *servers, int count,
+                                   int selected, int scanning, int allow_cancel);

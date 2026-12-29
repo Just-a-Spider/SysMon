@@ -551,14 +551,14 @@ fn main() {
                 });
             }
 
-            // Spawn the UDP Controller server (port 7339)
-            let (ctrl_port, ctrl_pin) = {
+            // Spawn the UDP Controller & LAN Discovery server (port 7339)
+            let (ctrl_port, tcp_port, ctrl_pin) = {
                 let s = streamer_app_state.lock().await;
-                (s.config.controller_port, s.config.pin.parse::<u32>().unwrap_or(1234))
+                (s.config.controller_port, s.config.port, s.config.pin.parse::<u32>().unwrap_or(1234))
             };
             let ctrl_diag = diagnostics.clone();
             tokio::spawn(async move {
-                controller::run_controller_server(ctrl_port, ctrl_pin, Some(ctrl_diag)).await;
+                controller::run_controller_server(ctrl_port, tcp_port, ctrl_pin, Some(ctrl_diag)).await;
             });
 
             // TCP Server loop

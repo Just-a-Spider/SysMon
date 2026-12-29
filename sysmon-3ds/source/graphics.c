@@ -179,9 +179,36 @@ void graphics_delete_theme(int idx)
     graphics_apply_theme(g_theme_index);
 }
 
+static int save_themes_internal(void)
+{
+    sysmon_ensure_config_dir();
+    FILE *f = fopen(SYSMON_THEME_PATH, "w");
+    if (!f) return 0;
+    fprintf(f, "# %d %d\n", g_theme_index, s_theme_count);
+    for (int i = 0; i < s_theme_count; i++)
+    {
+        const ThemePreset *t = &s_themes[i];
+        fprintf(f, "%s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
+                t->name,
+                t->bg_r,  t->bg_g,  t->bg_b,
+                t->pan_r, t->pan_g, t->pan_b,
+                t->dim_r, t->dim_g, t->dim_b,
+                t->ac1_r, t->ac1_g, t->ac1_b,
+                t->ac2_r, t->ac2_g, t->ac2_b,
+                t->dng_r, t->dng_g, t->dng_b);
+    }
+    return fclose(f) == 0;
+}
+
 void graphics_load_themes(void)
 {
-    FILE *f = fopen("sdmc:/sysmon_theme.txt", "r");
+    int from_legacy = 0;
+    FILE *f = fopen(SYSMON_THEME_PATH, "r");
+    if (!f)
+    {
+        f = fopen(SYSMON_THEME_LEGACY, "r");
+        if (f) from_legacy = 1;
+    }
     if (!f) return; // keep factory defaults
 
     char line[128];
@@ -233,27 +260,15 @@ void graphics_load_themes(void)
         }
         if (!has_sysmon && s_theme_count < MAX_THEMES)
             s_themes[s_theme_count++] = s_sysmon_preset;
+
+        if (from_legacy && save_themes_internal())
+            remove(SYSMON_THEME_LEGACY);
     }
 }
 
 void graphics_save_themes(void)
 {
-    FILE *f = fopen("sdmc:/sysmon_theme.txt", "w");
-    if (!f) return;
-    fprintf(f, "# %d %d\n", g_theme_index, s_theme_count);
-    for (int i = 0; i < s_theme_count; i++)
-    {
-        const ThemePreset *t = &s_themes[i];
-        fprintf(f, "%s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
-                t->name,
-                t->bg_r,  t->bg_g,  t->bg_b,
-                t->pan_r, t->pan_g, t->pan_b,
-                t->dim_r, t->dim_g, t->dim_b,
-                t->ac1_r, t->ac1_g, t->ac1_b,
-                t->ac2_r, t->ac2_g, t->ac2_b,
-                t->dng_r, t->dng_g, t->dng_b);
-    }
-    fclose(f);
+    save_themes_internal();
 }
 
 void graphics_draw_theme_preview(float x, float y, float w, float h, int idx)
@@ -826,5 +841,90 @@ void graphics_draw_frame(int set_sub, int set_row, int preview_idx,
     }
 
     graphics_draw_tab_drawer(g_screen_mode, g_tab_scroll);
+    C3D_FrameEnd(0);
+}
+
+void graphics_draw_discovery_frame(const DiscoveredServer *servers, int count,
+                                   int selected, int scanning, int allow_cancel)
+{
+    u32 clrBg      = s_colors.bg;
+    u32 clrPanel   = s_colors.panel;
+    u32 clrDim     = s_colors.panelDim;
+    u32 clrText    = s_colors.text;
+    u32 clrTextDim = s_colors.textDim;
+    u32 clrAmber   = s_colors.amber;
+    u32 clrCyan    = s_colors.cyan;
+
+    C2D_Text textObj;
+    char textStr[128];
+
+    C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    C2D_TargetClear(top, clrBg);
+    C2D_SceneBegin(top);
+    C2D_TextBufClear(dynamicBuf);
+
+    draw_scanlines(0, 0, 400, 240, 4);
+    draw_hud_panel(20, 40, 360, 150, clrPanel, clrAmber, 16);
+    graphics_draw_dynamic_text(&textObj, "KUMO // SYSMON", 40, 58, 0.55f, clrAmber);
+    graphics_draw_dynamic_text(&textObj, "LAN SERVER DISCOVERY", 40, 86, 0.72f, clrText);
+    if (scanning)
+        graphics_draw_dynamic_text(&textObj, "Broadcasting UDP probe on port 7339...", 40, 122, 0.44f, clrCyan);
+    else if (count > 0)
+    {
+        snprintf(textStr, sizeof(textStr), "Found %d host(s). Pick one or enter manually.", count);
+        graphics_draw_dynamic_text(&textObj, textStr, 40, 122, 0.44f, clrCyan);
+    }
+    else
+        graphics_draw_dynamic_text(&textObj, "No servers answered. Rescan or enter IP manually.", 40, 122, 0.42f, clrTextDim);
+
+    graphics_draw_dynamic_text(&textObj, "Make sure sysmon-server is running on your PC.", 40, 152, 0.40f, clrTextDim);
+
+    C2D_TargetClear(bottom, clrBg);
+    C2D_SceneBegin(bottom);
+    draw_scanlines(0, 0, 320, 240, 3);
+
+    draw_hud_panel(10, 8, 300, 24, clrPanel, clrCyan, 4);
+    graphics_draw_dynamic_text(&textObj, scanning ? "SCANNING LAN..." : "DISCOVERED SERVERS", 18, 13, 0.45f, clrCyan);
+
+    if (scanning)
+    {
+        draw_hud_panel(10, 46, 300, 124, clrPanel, clrDim, 8);
+        graphics_draw_dynamic_text(&textObj, "Please wait...", 106, 98, 0.55f, clrText);
+    }
+    else if (count == 0)
+    {
+        draw_hud_panel(10, 46, 300, 124, clrPanel, clrDim, 8);
+        graphics_draw_dynamic_text(&textObj, "No SysMon hosts found", 76, 86, 0.5f, clrText);
+        graphics_draw_dynamic_text(&textObj, "Check Wi-Fi and UDP port 7339", 56, 112, 0.40f, clrTextDim);
+    }
+    else
+    {
+        for (int i = 0; i < count && i < 4; i++)
+        {
+            float ry = 40.0f + i * 36.0f;
+            int sel = (i == selected);
+            u32 acc = sel ? clrAmber : clrDim;
+            draw_hud_panel(10, ry, 300, 31, clrPanel, acc, 6);
+            snprintf(textStr, sizeof(textStr), "%s  (%s:%d)  v%s",
+                     servers[i].name, servers[i].ip, servers[i].port, servers[i].ver);
+            graphics_draw_dynamic_text(&textObj, textStr, 18, ry + 8, 0.40f, sel ? clrAmber : clrText);
+        }
+    }
+
+    draw_hud_panel(10, 190, 96, 36, clrPanel, clrCyan, 6);
+    graphics_draw_dynamic_text(&textObj, "X: RESCAN", 18, 201, 0.40f, clrCyan);
+    draw_hud_panel(112, 190, 96, 36, clrPanel, clrAmber, 6);
+    graphics_draw_dynamic_text(&textObj, "Y: MANUAL", 120, 201, 0.40f, clrAmber);
+    if (allow_cancel)
+    {
+        draw_hud_panel(214, 190, 96, 36, clrPanel, clrDim, 6);
+        graphics_draw_dynamic_text(&textObj, "B: BACK", 232, 201, 0.40f, clrTextDim);
+    }
+    else
+    {
+        draw_hud_panel(214, 190, 96, 36, clrPanel, clrDim, 6);
+        graphics_draw_dynamic_text(&textObj, "STA: EXIT", 224, 201, 0.40f, clrTextDim);
+    }
+
     C3D_FrameEnd(0);
 }

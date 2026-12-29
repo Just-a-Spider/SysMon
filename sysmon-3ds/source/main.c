@@ -76,15 +76,29 @@ static int current_pomodoro_minutes(void)
     return clamp_int(g_pomodoro_custom_minutes, 5, 180);
 }
 
+static int save_pomodoro_config_internal(void)
+{
+    sysmon_ensure_config_dir();
+    FILE *f = fopen(SYSMON_POMO_PATH, "w");
+    if (!f) return 0;
+    fprintf(f, "%d %d", g_pomodoro_preset_index, g_pomodoro_custom_minutes);
+    return fclose(f) == 0;
+}
+
 static void save_pomodoro_config(void)
 {
-    FILE *f = fopen("sdmc:/sysmon_pomo.txt", "w");
-    if (f) { fprintf(f, "%d %d", g_pomodoro_preset_index, g_pomodoro_custom_minutes); fclose(f); }
+    save_pomodoro_config_internal();
 }
 
 static void load_pomodoro_config(void)
 {
-    FILE *f = fopen("sdmc:/sysmon_pomo.txt", "r");
+    int from_legacy = 0;
+    FILE *f = fopen(SYSMON_POMO_PATH, "r");
+    if (!f)
+    {
+        f = fopen(SYSMON_POMO_LEGACY, "r");
+        if (f) from_legacy = 1;
+    }
     if (f)
     {
         if (fscanf(f, "%d %d", &g_pomodoro_preset_index, &g_pomodoro_custom_minutes) < 2)
@@ -96,6 +110,8 @@ static void load_pomodoro_config(void)
     }
     g_pomodoro_preset_index   = clamp_int(g_pomodoro_preset_index,   0, pomo_preset_count - 1);
     g_pomodoro_custom_minutes = clamp_int(g_pomodoro_custom_minutes, 5, 180);
+    if (from_legacy && save_pomodoro_config_internal())
+        remove(SYSMON_POMO_LEGACY);
 }
 
 static void sync_pomodoro_seconds(void) { if (!g_pomodoro_active) g_pomodoro_seconds = current_pomodoro_minutes() * 60; }
@@ -181,6 +197,112 @@ static void set_revert_preview(void)
     g_set_sub     = 0;
 }
 
+static int run_lan_discovery_picker(ServerProfile *out_profile, int allow_cancel)
+{
+    DiscoveredServer servers[MAX_DISCOVERED_SERVERS];
+    int count = 0;
+    int selected = 0;
+
+    graphics_draw_discovery_frame(servers, 0, 0, 1, allow_cancel);
+    count = net_discover_servers(servers, MAX_DISCOVERED_SERVERS, 1500);
+
+    while (aptMainLoop())
+    {
+        hidScanInput();
+        u32 kDown = hidKeysDown();
+        touchPosition touch;
+        hidTouchRead(&touch);
+
+        if (!allow_cancel && (kDown & KEY_START))
+            return -1;
+        if (allow_cancel && (kDown & KEY_B))
+            return 0;
+
+        if ((kDown & KEY_DUP) && count > 0)
+        {
+            selected = (selected - 1 + count) % count;
+            audio_play_click();
+        }
+        if ((kDown & KEY_DDOWN) && count > 0)
+        {
+            selected = (selected + 1) % count;
+            audio_play_click();
+        }
+
+        int pick_idx = -1;
+        if ((kDown & KEY_A) && count > 0)
+            pick_idx = selected;
+
+        int do_rescan = (kDown & KEY_X) != 0;
+        int do_manual = (kDown & KEY_Y) != 0;
+
+        if (kDown & KEY_TOUCH)
+        {
+            for (int i = 0; i < count && i < 4; i++)
+            {
+                float ry = 40.0f + i * 36.0f;
+                if (touch.px >= 10 && touch.px <= 310 && touch.py >= ry && touch.py < ry + 31)
+                {
+                    if (selected == i)
+                        pick_idx = i;
+                    else
+                    {
+                        selected = i;
+                        audio_play_click();
+                    }
+                }
+            }
+            if (touch.py >= 190 && touch.py <= 226)
+            {
+                if (touch.px >= 10 && touch.px <= 106) do_rescan = 1;
+                else if (touch.px >= 112 && touch.px <= 208) do_manual = 1;
+                else if (touch.px >= 214 && touch.px <= 310)
+                {
+                    if (allow_cancel) return 0;
+                    return -1;
+                }
+            }
+        }
+
+        if (do_rescan)
+        {
+            audio_play_click();
+            graphics_draw_discovery_frame(servers, count, selected, 1, allow_cancel);
+            count = net_discover_servers(servers, MAX_DISCOVERED_SERVERS, 1500);
+            selected = 0;
+            continue;
+        }
+
+        if (do_manual)
+        {
+            snprintf(out_profile->name, sizeof(out_profile->name), "HOME");
+            snprintf(out_profile->ip,   sizeof(out_profile->ip),   "192.168.0.1");
+            out_profile->port = 7341;
+            snprintf(out_profile->pin,  sizeof(out_profile->pin),  "1234");
+            prompt_for_ip(out_profile->ip, sizeof(out_profile->ip));
+            prompt_for_port(&out_profile->port);
+            prompt_for_key(out_profile->pin, sizeof(out_profile->pin));
+            audio_play_confirm();
+            return 1;
+        }
+
+        if (pick_idx >= 0 && pick_idx < count)
+        {
+            snprintf(out_profile->name, sizeof(out_profile->name), "%s", servers[pick_idx].name);
+            snprintf(out_profile->ip,   sizeof(out_profile->ip),   "%s", servers[pick_idx].ip);
+            out_profile->port = servers[pick_idx].port;
+            snprintf(out_profile->pin,  sizeof(out_profile->pin),  "1234");
+            prompt_for_key(out_profile->pin, sizeof(out_profile->pin));
+            audio_play_confirm();
+            return 1;
+        }
+
+        graphics_draw_discovery_frame(servers, count, selected, 0, allow_cancel);
+    }
+
+    return -1;
+}
+
 // ---------------------------------------------------------------------------
 // main()
 // ---------------------------------------------------------------------------
@@ -202,29 +324,45 @@ int main(void)
     load_pomodoro_config();
     g_pomodoro_seconds = current_pomodoro_minutes() * 60;
 
-    // Load server profiles (migrates old sysmon_cfg.txt automatically)
+    // Load server profiles (migrates legacy root files automatically)
     network_load_profiles();
 
-    // Prompt only if no valid profile was loaded
+    // Initialize graphics and audio first so first-launch LAN discovery can render
+    graphics_init();
+    audio_init();
+
+    // Initialize sockets (idempotent) before first-launch LAN discovery
+    net_core_init(g_profile_count > 0 ? g_profiles[g_profile_index].ip : "192.168.0.1",
+                  g_profile_count > 0 ? g_profiles[g_profile_index].port : 7341);
+
+    // First-launch setup: LAN auto-discovery with manual fallback
     if (g_profile_count == 0 || g_profiles[0].ip[0] == '\0')
     {
+        ServerProfile initial;
+        memset(&initial, 0, sizeof(initial));
+        int rc = run_lan_discovery_picker(&initial, 0);
+        if (rc < 0)
+        {
+            audio_exit();
+            graphics_exit();
+            if (s_irrst_inited) irrstExit();
+            ptmuExit();
+            net_core_exit();
+            romfsExit();
+            gfxExit();
+            return 0;
+        }
+        g_profiles[0] = initial;
         g_profile_count = 1;
-        snprintf(g_profiles[0].name, sizeof(g_profiles[0].name), "HOME");
-        snprintf(g_profiles[0].ip,   sizeof(g_profiles[0].ip),   "192.168.0.1");
-        g_profiles[0].port = 7341;
-        snprintf(g_profiles[0].pin,  sizeof(g_profiles[0].pin),  "1234");
-        prompt_for_ip(g_profiles[0].ip, sizeof(g_profiles[0].ip));
-        prompt_for_port(&g_profiles[0].port);
-        prompt_for_key(g_profiles[0].pin, sizeof(g_profiles[0].pin));
-        snprintf(g_auth_key, sizeof(g_auth_key), "%s", g_profiles[0].pin);
         g_profile_index = 0;
+        snprintf(g_auth_key, sizeof(g_auth_key), "%s", g_profiles[0].pin);
         network_save_profiles();
     }
 
-    // graphics_init() calls graphics_load_themes() + graphics_apply_theme()
+    net_core_set_target(g_profiles[g_profile_index].ip,
+                        g_profiles[g_profile_index].port,
+                        g_profiles[g_profile_index].pin);
     network_init(g_profiles[g_profile_index].ip, g_profiles[g_profile_index].port);
-    graphics_init();
-    audio_init();
 
     g_preview_idx = g_theme_index;
 
@@ -552,26 +690,46 @@ int main(void)
                             }
                         }
                     }
-                    // [+ NEW] button
+                    // Bottom button row: [+ NEW] / [SCAN LAN]
                     float ny = 24.0f + 4 * 46.0f;
                     if (ny > 200.0f) ny = 200.0f;
                     if (touch.py >= ny && touch.py < ny + 30)
                     {
-                        int new_idx;
-                        if (g_set_row == 0)
-                            new_idx = graphics_add_theme();
+                        if (g_set_row == 1 && (count >= MAX_SERVER_PROFILES || touch.px >= 134))
+                        {
+                            ServerProfile found;
+                            memset(&found, 0, sizeof(found));
+                            if (run_lan_discovery_picker(&found, 1) == 1)
+                            {
+                                int target_idx;
+                                if (g_profile_count < MAX_SERVER_PROFILES)
+                                    target_idx = g_profile_count++;
+                                else
+                                    target_idx = g_profile_index;
+                                g_profiles[target_idx] = found;
+                                network_switch_profile(target_idx);
+                                g_preview_idx = target_idx;
+                                g_set_sub = 0;
+                            }
+                        }
                         else
                         {
-                            if (g_profile_count < MAX_SERVER_PROFILES)
+                            int new_idx;
+                            if (g_set_row == 0)
+                                new_idx = graphics_add_theme();
+                            else
                             {
-                                g_profiles[g_profile_count] = g_profiles[g_profile_index];
-                                snprintf(g_profiles[g_profile_count].name,
-                                         sizeof(g_profiles[0].name), "NEW%d", g_profile_count);
-                                new_idx = g_profile_count++;
+                                if (g_profile_count < MAX_SERVER_PROFILES)
+                                {
+                                    g_profiles[g_profile_count] = g_profiles[g_profile_index];
+                                    snprintf(g_profiles[g_profile_count].name,
+                                             sizeof(g_profiles[0].name), "NEW%d", g_profile_count);
+                                    new_idx = g_profile_count++;
+                                }
+                                else new_idx = g_profile_count - 1;
                             }
-                            else new_idx = g_profile_count - 1;
+                            set_enter_editor(new_idx);
                         }
-                        set_enter_editor(new_idx);
                     }
                 }
 

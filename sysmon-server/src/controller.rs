@@ -14,6 +14,36 @@ use tokio::sync::Mutex;
 
 pub const MAGIC: &[u8; 4] = b"3PAD";
 pub const PACKET_SIZE: usize = 28;
+pub const DISCOVER_MAGIC: &[u8] = b"SYSMON_DISCOVER_V1";
+pub const DISCOVER_REPLY_MAGIC: &str = "SYSMON_HERE_V1";
+
+pub fn is_discovery_probe(buf: &[u8]) -> bool {
+    buf.starts_with(DISCOVER_MAGIC)
+}
+
+pub fn sanitize_host_label(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(15)
+        .collect();
+    if cleaned.is_empty() {
+        "SYSMON-PC".to_string()
+    } else {
+        cleaned
+    }
+}
+
+pub fn build_discovery_response(host_name: &str, tcp_port: u16, version: &str) -> Vec<u8> {
+    let safe_name = sanitize_host_label(host_name);
+    let payload = serde_json::json!({
+        "magic": DISCOVER_REPLY_MAGIC,
+        "name": safe_name,
+        "port": tcp_port,
+        "ver": version,
+    });
+    payload.to_string().into_bytes()
+}
 
 static LAST_AUTH_WARN: AtomicU64 = AtomicU64::new(0);
 
@@ -164,9 +194,11 @@ pub fn map_controller_inputs(
 
 pub async fn run_controller_server(
     port: u16,
+    tcp_port: u16,
     pin: u32,
     diagnostics: Option<Arc<crate::DiagnosticsTracker>>,
 ) {
+    let host_label = sysinfo::System::host_name().unwrap_or_else(|| "SYSMON-PC".to_string());
     let addr = format!("0.0.0.0:{}", port);
     let socket = match UdpSocket::bind(&addr).await {
         Ok(s) => {
@@ -270,6 +302,13 @@ pub async fn run_controller_server(
     loop {
         match socket.recv_from(&mut buf).await {
             Ok((len, peer)) => {
+                if is_discovery_probe(&buf[..len]) {
+                    let resp = build_discovery_response(&host_label, tcp_port, env!("CARGO_PKG_VERSION"));
+                    let _ = socket.send_to(&resp, peer).await;
+                    tracing::debug!("Responded to LAN discovery probe from {}", peer);
+                    continue;
+                }
+
                 static LAST_LOGGED_PEER: AtomicU64 = AtomicU64::new(0);
                 let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
                 let last_log = LAST_LOGGED_PEER.load(Ordering::Relaxed);
@@ -623,5 +662,25 @@ mod tests {
         assert_eq!(state.circle_y, -5678);
         assert_eq!(state.right_x, 100);
         assert_eq!(state.right_y, 200);
+    }
+
+    #[test]
+    fn test_discovery_probe_and_response() {
+        assert!(is_discovery_probe(DISCOVER_MAGIC));
+        assert!(is_discovery_probe(b"SYSMON_DISCOVER_V1\0extra"));
+        assert!(!is_discovery_probe(b"3PAD\x00\x00\x00\x00"));
+        assert!(!is_discovery_probe(b"SYSMON_DISCOVER"));
+
+        assert_eq!(sanitize_host_label("My Cool PC!@#"), "MyCoolPC");
+        assert_eq!(sanitize_host_label("a-very-long-hostname-123456"), "a-very-long-hos");
+        assert_eq!(sanitize_host_label("   "), "SYSMON-PC");
+
+        let raw = build_discovery_response("arch-box", 7341, "0.3.6");
+        let parsed: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+        assert_eq!(parsed["magic"], DISCOVER_REPLY_MAGIC);
+        assert_eq!(parsed["name"], "arch-box");
+        assert_eq!(parsed["port"], 7341);
+        assert_eq!(parsed["ver"], "0.3.6");
+        assert!(parsed.get("pin").is_none());
     }
 }
