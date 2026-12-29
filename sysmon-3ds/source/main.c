@@ -24,8 +24,20 @@ int g_brightness_level   = 48;
 int g_pomodoro_preset_index   = 1;
 int g_pomodoro_custom_minutes = 25;
 int g_pomodoro_seconds        = 25 * 60;
+int g_pomodoro_total_seconds  = 25 * 60;
 int g_pomodoro_active         = 0;
+int g_pomodoro_phase          = 0; // 0=focus, 1=short break, 2=long break
+int g_pomodoro_cycle          = 1; // 1..4
+int g_pomodoro_mute           = 0;
 int g_selected_proc      = 0;
+
+// Desk mode state
+int g_desk_mode               = 0;
+int g_desk_both_screens       = 0;
+static bool s_lcd_inited      = false;
+static u64 s_sel_down_ms      = 0;
+static int s_sel_hold_handled = 0;
+static int s_swallow_wake     = 0;
 
 // Controller state
 u32 g_ctrl_held_keys = 0;
@@ -69,11 +81,53 @@ static int clamp_int(int v, int lo, int hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-static int current_pomodoro_minutes(void)
+static int current_pomodoro_focus_minutes(void)
 {
     if (g_pomodoro_preset_index >= 0 && g_pomodoro_preset_index < 4)
         return pomo_preset_minutes[g_pomodoro_preset_index];
     return clamp_int(g_pomodoro_custom_minutes, 5, 180);
+}
+
+static int current_pomodoro_minutes(void)
+{
+    if (g_pomodoro_phase == 1) return 5;
+    if (g_pomodoro_phase == 2) return 15;
+    return current_pomodoro_focus_minutes();
+}
+
+static void save_desk_config(void)
+{
+    sysmon_ensure_config_dir();
+    FILE *f = fopen(SYSMON_DESK_PATH, "w");
+    if (f) { fprintf(f, "%d", g_desk_both_screens ? 1 : 0); fclose(f); }
+}
+
+static void load_desk_config(void)
+{
+    FILE *f = fopen(SYSMON_DESK_PATH, "r");
+    if (f)
+    {
+        int val = 0;
+        if (fscanf(f, "%d", &val) == 1)
+            g_desk_both_screens = val ? 1 : 0;
+        fclose(f);
+    }
+}
+
+static void set_desk_mode(int active)
+{
+    g_desk_mode = active ? 1 : 0;
+    if (!s_lcd_inited) return;
+
+    if (g_desk_mode)
+    {
+        GSPLCD_PowerOnBacklight(GSPLCD_SCREEN_BOTH);
+        GSPLCD_PowerOffBacklight(g_desk_both_screens ? GSPLCD_SCREEN_BOTH : GSPLCD_SCREEN_BOTTOM);
+    }
+    else
+    {
+        GSPLCD_PowerOnBacklight(GSPLCD_SCREEN_BOTH);
+    }
 }
 
 static int save_pomodoro_config_internal(void)
@@ -81,7 +135,7 @@ static int save_pomodoro_config_internal(void)
     sysmon_ensure_config_dir();
     FILE *f = fopen(SYSMON_POMO_PATH, "w");
     if (!f) return 0;
-    fprintf(f, "%d %d", g_pomodoro_preset_index, g_pomodoro_custom_minutes);
+    fprintf(f, "%d %d %d", g_pomodoro_preset_index, g_pomodoro_custom_minutes, g_pomodoro_mute ? 1 : 0);
     return fclose(f) == 0;
 }
 
@@ -101,10 +155,17 @@ static void load_pomodoro_config(void)
     }
     if (f)
     {
-        if (fscanf(f, "%d %d", &g_pomodoro_preset_index, &g_pomodoro_custom_minutes) < 2)
+        int mute = 0;
+        int parsed = fscanf(f, "%d %d %d", &g_pomodoro_preset_index, &g_pomodoro_custom_minutes, &mute);
+        if (parsed < 2)
         {
             g_pomodoro_preset_index   = 1;
             g_pomodoro_custom_minutes = 25;
+            g_pomodoro_mute           = 0;
+        }
+        else if (parsed >= 3)
+        {
+            g_pomodoro_mute = mute ? 1 : 0;
         }
         fclose(f);
     }
@@ -114,7 +175,48 @@ static void load_pomodoro_config(void)
         remove(SYSMON_POMO_LEGACY);
 }
 
-static void sync_pomodoro_seconds(void) { if (!g_pomodoro_active) g_pomodoro_seconds = current_pomodoro_minutes() * 60; }
+static void reset_pomodoro_phase(void)
+{
+    g_pomodoro_active = 0;
+    g_pomodoro_total_seconds = current_pomodoro_minutes() * 60;
+    g_pomodoro_seconds = g_pomodoro_total_seconds;
+}
+
+static const char *advance_pomodoro_phase(void)
+{
+    const char *event_name = "pomo_focus_done";
+    if (g_pomodoro_phase == 0)
+    {
+        event_name = "pomo_focus_done";
+        if (g_pomodoro_cycle >= 4)
+            g_pomodoro_phase = 2; // long break
+        else
+            g_pomodoro_phase = 1; // short break
+    }
+    else if (g_pomodoro_phase == 1)
+    {
+        event_name = "pomo_short_break_done";
+        g_pomodoro_phase = 0;
+        g_pomodoro_cycle++;
+    }
+    else
+    {
+        event_name = "pomo_long_break_done";
+        g_pomodoro_phase = 0;
+        g_pomodoro_cycle = 1;
+    }
+    reset_pomodoro_phase();
+    return event_name;
+}
+
+static void sync_pomodoro_seconds(void)
+{
+    if (!g_pomodoro_active && g_pomodoro_phase == 0)
+    {
+        g_pomodoro_total_seconds = current_pomodoro_minutes() * 60;
+        g_pomodoro_seconds = g_pomodoro_total_seconds;
+    }
+}
 static void set_pomodoro_preset(int delta)
 {
     g_pomodoro_preset_index = (g_pomodoro_preset_index + delta + pomo_preset_count) % pomo_preset_count;
@@ -200,6 +302,7 @@ static void set_revert_preview(void)
 static int run_lan_discovery_picker(ServerProfile *out_profile, int allow_cancel)
 {
     DiscoveredServer servers[MAX_DISCOVERED_SERVERS];
+    memset(servers, 0, sizeof(servers));
     int count = 0;
     int selected = 0;
 
@@ -322,7 +425,10 @@ int main(void)
     }
 
     load_pomodoro_config();
-    g_pomodoro_seconds = current_pomodoro_minutes() * 60;
+    load_desk_config();
+    reset_pomodoro_phase();
+    if (R_SUCCEEDED(gspLcdInit()))
+        s_lcd_inited = true;
 
     // Load server profiles (migrates legacy root files automatically)
     network_load_profiles();
@@ -343,6 +449,7 @@ int main(void)
         int rc = run_lan_discovery_picker(&initial, 0);
         if (rc < 0)
         {
+            if (s_lcd_inited) { GSPLCD_PowerOnBacklight(GSPLCD_SCREEN_BOTH); gspLcdExit(); s_lcd_inited = false; }
             audio_exit();
             graphics_exit();
             if (s_irrst_inited) irrstExit();
@@ -377,14 +484,93 @@ int main(void)
 
         u32 kDown = hidKeysDown();
         u32 kUp   = hidKeysUp();
-        if ((kDown & KEY_START) && g_screen_mode != 7) break;
+        u64 now = osGetTime();
 
         touchPosition touch;
         hidTouchRead(&touch);
         u32 kHeld = hidKeysHeld();
 
+        if ((kDown & KEY_START) && g_screen_mode != 7 && !g_desk_mode) break;
+
+        // SELECT (outside CTRL): tap = pause/resume or reconnect, hold 800ms = toggle Desk Mode
+        if (g_screen_mode != 7)
+        {
+            if (kDown & KEY_SELECT)
+            {
+                s_sel_down_ms = now;
+                s_sel_hold_handled = 0;
+            }
+            if ((kHeld & KEY_SELECT) && s_sel_down_ms > 0 && !s_sel_hold_handled)
+            {
+                if (now - s_sel_down_ms >= 800)
+                {
+                    set_desk_mode(!g_desk_mode);
+                    s_sel_hold_handled = 1;
+                    s_swallow_wake = 1;
+                }
+            }
+            if (kUp & KEY_SELECT)
+            {
+                if (!s_sel_hold_handled)
+                {
+                    if (g_desk_mode)
+                    {
+                        set_desk_mode(0);
+                        s_swallow_wake = 0;
+                    }
+                    else if (g_http_status == -1)
+                    {
+                        g_fetching_enabled = 1;
+                        net_telemetry_reconnect();
+                    }
+                    else
+                    {
+                        g_fetching_enabled = !g_fetching_enabled;
+                    }
+                }
+                s_sel_down_ms = 0;
+            }
+        }
+        else
+        {
+            s_sel_down_ms = 0;
+            s_sel_hold_handled = 0;
+        }
+
+        int skip_mode_input = 0;
+        if (s_swallow_wake)
+        {
+            if (kHeld == 0)
+                s_swallow_wake = 0;
+            skip_mode_input = 1;
+        }
+        else if (g_desk_mode)
+        {
+            if (g_screen_mode == 2)
+            {
+                // MACRO mode: physical buttons keep triggering macros while Desk Mode stays active.
+                // Only touch wakes Desk Mode (and swallows that touch event).
+                if (kDown & KEY_TOUCH)
+                {
+                    set_desk_mode(0);
+                    s_swallow_wake = 1;
+                    skip_mode_input = 1;
+                }
+            }
+            else
+            {
+                u32 wake_keys = kDown & ~KEY_SELECT;
+                if (wake_keys != 0 || (kDown & KEY_TOUCH))
+                {
+                    set_desk_mode(0);
+                    s_swallow_wake = 1;
+                }
+                skip_mode_input = 1;
+            }
+        }
+
         // Tab drawer — discrete taps only
-        if (g_kill_confirm_pid == 0 && (kDown & KEY_TOUCH) && touch.px > 270)
+        if (!skip_mode_input && !g_desk_mode && g_kill_confirm_pid == 0 && (kDown & KEY_TOUCH) && touch.px > 270)
         {
             int new_scroll = g_tab_scroll;
             int hit = graphics_tab_touch_hit((float)touch.px, (float)touch.py,
@@ -410,26 +596,14 @@ int main(void)
             }
         }
 
-        // SELECT toggles fetching or retries connection if in error state
-        if (kDown & KEY_SELECT)
-        {
-            if (g_http_status == -1)
-            {
-                g_fetching_enabled = 1;
-                net_telemetry_reconnect();
-            }
-            else
-            {
-                g_fetching_enabled = !g_fetching_enabled;
-            }
-        }
-
-        u64 now = osGetTime();
-
         // ----------------------------------------------------------------
         // Per-mode input
         // ----------------------------------------------------------------
-        if (g_kill_confirm_pid > 0)
+        if (skip_mode_input)
+        {
+            // Input swallowed while waking/toggling Desk Mode
+        }
+        else if (g_kill_confirm_pid > 0)
         {
             if (kDown & KEY_A)
             {
@@ -450,10 +624,12 @@ int main(void)
         // ---- POMO (mode 0) ----
         else if (g_screen_mode == 0)
         {
-            if (kDown & KEY_A)  g_pomodoro_active = !g_pomodoro_active;
-            if (kDown & KEY_Y)  { g_pomodoro_seconds = current_pomodoro_minutes()*60; g_pomodoro_active=0; }
-            if (kDown & KEY_L)  set_pomodoro_preset(-1);
-            if (kDown & KEY_R)  set_pomodoro_preset(1);
+            if (kDown & KEY_A)  { g_pomodoro_active = !g_pomodoro_active; audio_play_click(); }
+            if (kDown & KEY_Y)  { reset_pomodoro_phase(); audio_play_click(); }
+            if (kDown & KEY_B)  { advance_pomodoro_phase(); audio_play_click(); }
+            if (kDown & KEY_X)  { g_pomodoro_mute = !g_pomodoro_mute; save_pomodoro_config(); audio_play_click(); }
+            if (kDown & KEY_L)  { set_pomodoro_preset(-1); audio_play_click(); }
+            if (kDown & KEY_R)  { set_pomodoro_preset(1); audio_play_click(); }
             if (kDown & KEY_DUP)   adjust_custom_pomodoro_minutes(5);
             if (kDown & KEY_DDOWN) adjust_custom_pomodoro_minutes(-5);
         }
@@ -992,6 +1168,13 @@ int main(void)
                     g_ctrl_physical_map = !g_ctrl_physical_map;
                     audio_play_click();
                 }
+                // Desk Mode screen-off toggle button (x: 14..124, y: 188..218)
+                else if ((kDown & KEY_TOUCH) && touch.px >= 14 && touch.px <= 124 && touch.py >= 188 && touch.py <= 218)
+                {
+                    g_desk_both_screens = !g_desk_both_screens;
+                    save_desk_config();
+                    audio_play_click();
+                }
             }
 
             // Virtual Right Stick Touch Area (x: 134..262, y: 56..215)
@@ -1088,10 +1271,17 @@ int main(void)
                 g_pomodoro_seconds--;
                 if (g_pomodoro_seconds <= 0)
                 {
-                    g_pomodoro_active  = 0;
-                    g_pomodoro_seconds = current_pomodoro_minutes() * 60;
-                    char msg[128];
-                    snprintf(msg, sizeof(msg), "{\"action\":\"notify\",\"pin\":\"%s\"}", g_auth_key);
+                    int finished_phase = g_pomodoro_phase;
+                    const char *evt = advance_pomodoro_phase();
+                    if (!g_pomodoro_mute)
+                    {
+                        if (finished_phase == 0)
+                            audio_play_pomo_focus_done();
+                        else
+                            audio_play_pomo_break_done();
+                    }
+                    char msg[160];
+                    snprintf(msg, sizeof(msg), "{\"action\":\"notify\",\"event\":\"%s\",\"pin\":\"%s\"}", evt, g_auth_key);
                     network_send_json(msg);
                 }
                 lastPomoTime = currentTime;
@@ -1100,21 +1290,27 @@ int main(void)
         else lastPomoTime = currentTime;
 
         // ----------------------------------------------------------------
-        // Frame throttle (~20 fps for telemetry, ~60 fps for controller mode)
+        // Frame throttle (~20 fps telemetry, ~60 fps controller, ~2 fps desk mode)
         // ----------------------------------------------------------------
         {
             u64 now_draw = osGetTime();
-            u64 interval = (g_screen_mode == 7) ? 16 : FRAME_INTERVAL_MS;
+            u64 interval = g_desk_mode ? 500 : ((g_screen_mode == 7) ? 16 : FRAME_INTERVAL_MS);
             if (now_draw - g_last_draw_time >= interval)
             {
                 g_last_draw_time = now_draw;
                 graphics_draw_frame(g_set_sub, g_set_row, g_preview_idx,
                                     g_editing, g_edit_field, g_edit_swatch);
             }
-            else svcSleepThread((g_screen_mode == 7 ? 2 : 5) * 1000000LL);
+            else svcSleepThread((g_desk_mode ? 20 : (g_screen_mode == 7 ? 2 : 5)) * 1000000LL);
         }
     }
 
+    if (s_lcd_inited)
+    {
+        GSPLCD_PowerOnBacklight(GSPLCD_SCREEN_BOTH);
+        gspLcdExit();
+        s_lcd_inited = false;
+    }
     audio_exit();
     graphics_exit();
     if (s_irrst_inited)

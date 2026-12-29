@@ -146,6 +146,9 @@ void graphics_draw_settings_tab(int set_row, int preview_idx)
         }
     }
 
+    // ---- Version / Brand Footer ----
+    graphics_draw_dynamic_text(&textObj, "KUMO // SYSMON v" SYSMON_VERSION, 16, 189, 0.35f, tc->textDim);
+
     // ---- Hint bar ----
     C2D_DrawRectSolid(10, 206, 0, 250, 1, tc->panelDim);
     graphics_draw_dynamic_text(&textObj, "A:APPLY  Y:EDIT  X:MANAGE", 16, 212, 0.38f, tc->textDim);

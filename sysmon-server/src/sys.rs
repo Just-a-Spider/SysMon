@@ -452,16 +452,27 @@ fn get_brightness_level() -> u8 {
 }
 
 pub fn trigger_notify() {
+    trigger_notify_event(None);
+}
+
+pub fn trigger_notify_event(event: Option<&str>) {
+    let body = match event {
+        Some("pomo_focus_done") => "Focus complete - take a break!",
+        Some("pomo_short_break_done") => "Short break finished - back to focus.",
+        Some("pomo_long_break_done") => "Long break finished - ready for a new cycle.",
+        _ => "Time to stretch!",
+    };
     #[cfg(target_os = "linux")]
     {
         let _ = Command::new("notify-send")
-            .args(&["3DS Pomodoro", "Time to stretch!"])
+            .args(&["SysMon Pomodoro", body])
             .spawn();
     }
     #[cfg(target_os = "windows")]
     {
+        let msg = format!("msg * SysMon Pomodoro: {}", body);
         let _ = Command::new("cmd")
-            .args(&["/C", "msg * 3DS Pomodoro: Time to stretch!"])
+            .args(&["/C", &msg])
             .spawn();
     }
 }

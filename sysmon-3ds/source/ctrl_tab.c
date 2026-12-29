@@ -161,11 +161,18 @@ void graphics_draw_ctrl_tab(float emergency_exit_progress, int touch_active, flo
     }
 
     // 3. Status Information Panel (Left Lower)
-    graphics_draw_hud_panel(14.0f, 130.0f, 110.0f, 85.0f, tc->panel, tc->cyan, 8.0f);
-    graphics_draw_dynamic_text(&textObj, "PORT 7339 UDP", 22.0f, 138.0f, 0.38f, tc->cyan);
-    graphics_draw_dynamic_text(&textObj, "LOW LATENCY", 22.0f, 154.0f, 0.35f, tc->text);
-    graphics_draw_dynamic_text(&textObj, "HOLD L+R+SEL", 22.0f, 174.0f, 0.35f, tc->textDim);
-    graphics_draw_dynamic_text(&textObj, "TO FORCE EXIT", 22.0f, 190.0f, 0.32f, tc->textDim);
+    extern int g_desk_both_screens;
+    graphics_draw_hud_panel(14.0f, 128.0f, 110.0f, 54.0f, tc->panel, tc->cyan, 8.0f);
+    graphics_draw_dynamic_text(&textObj, "PORT 7339 UDP", 22.0f, 134.0f, 0.36f, tc->cyan);
+    graphics_draw_dynamic_text(&textObj, "HOLD L+R+SEL", 22.0f, 149.0f, 0.33f, tc->textDim);
+    graphics_draw_dynamic_text(&textObj, "TO FORCE EXIT", 22.0f, 163.0f, 0.31f, tc->textDim);
+
+    // 3b. Desk Mode Screen-Off Toggle (configured inside CTRL)
+    u32 desk_acc = g_desk_both_screens ? tc->danger : tc->amber;
+    graphics_draw_hud_panel(14.0f, 188.0f, 110.0f, 30.0f, tc->panel, desk_acc, 6.0f);
+    graphics_draw_dynamic_text(&textObj,
+                               g_desk_both_screens ? "DESK: BOTH OFF" : "DESK: BOT OFF",
+                               20.0f, 196.0f, 0.34f, desk_acc);
 
     // 4. Virtual Right Stick Touch Area (Right side)
     graphics_draw_hud_panel(134.0f, 56.0f, 128.0f, 159.0f, tc->panelDim, tc->cyan, 10.0f);

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 use crate::AppState;
 use std::net::SocketAddr;
-use crate::sys::{SysPoller, trigger_macro, kill_proc, trigger_notify, set_brightness_level, set_volume_level};
+use crate::sys::{SysPoller, trigger_macro, kill_proc, trigger_notify_event, set_brightness_level, set_volume_level};
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -20,6 +20,7 @@ struct ClientMessage {
     pin: Option<String>,
     target: Option<String>,
     value: Option<u8>,
+    event: Option<String>,
 }
 
 struct ClientGuard {
@@ -407,7 +408,7 @@ async fn handle_message(srv: &ServerState, diag: &crate::DiagnosticsTracker, msg
             }
         },
         "notify" => {
-            trigger_notify();
+            trigger_notify_event(msg.event.as_deref());
         }
         "set_level" => {
             if let (Some(target), Some(value)) = (msg.target.as_deref(), msg.value) {

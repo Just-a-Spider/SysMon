@@ -20,8 +20,11 @@ typedef struct
 
 extern float g_cpu_temp;
 extern float g_gpu_temp;
+extern float g_gpu_usage;
 extern char g_gpu_name[32];
 extern float g_free_ram;
+extern float g_total_ram;
+extern float g_ram_percent;
 extern float g_cpu_usage;
 extern int g_cpu_fan;
 extern int g_gpu_fan;
