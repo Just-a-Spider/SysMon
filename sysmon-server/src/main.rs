@@ -10,10 +10,138 @@ mod win_hw;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
 use tray_icon::{TrayIconBuilder, Icon, TrayIconEvent};
 use muda::{Menu, MenuItem, PredefinedMenuItem, MenuEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
+
+const NEVER_MS: u64 = u64::MAX;
+
+pub struct DiagnosticsTracker {
+    started_at: Instant,
+    active_clients: AtomicUsize,
+    last_telemetry_ok_ms: AtomicU64,
+    last_client_msg_ms: AtomicU64,
+    last_controller_pkt_ms: AtomicU64,
+    last_client_addr: std::sync::Mutex<Option<String>>,
+}
+
+impl DiagnosticsTracker {
+    pub fn new() -> Self {
+        Self {
+            started_at: Instant::now(),
+            active_clients: AtomicUsize::new(0),
+            last_telemetry_ok_ms: AtomicU64::new(NEVER_MS),
+            last_client_msg_ms: AtomicU64::new(NEVER_MS),
+            last_controller_pkt_ms: AtomicU64::new(NEVER_MS),
+            last_client_addr: std::sync::Mutex::new(None),
+        }
+    }
+
+    fn elapsed_ms(&self) -> u64 {
+        self.started_at.elapsed().as_millis() as u64
+    }
+
+    fn secs_ago(&self, slot: &AtomicU64) -> Option<u64> {
+        let recorded = slot.load(Ordering::Relaxed);
+        if recorded == NEVER_MS {
+            None
+        } else {
+            Some(self.elapsed_ms().saturating_sub(recorded) / 1000)
+        }
+    }
+
+    pub fn uptime_secs(&self) -> u64 {
+        self.started_at.elapsed().as_secs()
+    }
+
+    pub fn client_connected(&self, addr: String) {
+        self.active_clients.fetch_add(1, Ordering::Relaxed);
+        if let Ok(mut lock) = self.last_client_addr.lock() {
+            *lock = Some(addr);
+        }
+    }
+
+    pub fn client_disconnected(&self) {
+        let mut current = self.active_clients.load(Ordering::Relaxed);
+        loop {
+            let next = current.saturating_sub(1);
+            match self.active_clients.compare_exchange_weak(
+                current,
+                next,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => break,
+                Err(actual) => current = actual,
+            }
+        }
+    }
+
+    pub fn active_clients(&self) -> usize {
+        self.active_clients.load(Ordering::Relaxed)
+    }
+
+    pub fn last_client_addr(&self) -> Option<String> {
+        self.last_client_addr.lock().ok().and_then(|l| l.clone())
+    }
+
+    pub fn record_telemetry_ok(&self) {
+        self.last_telemetry_ok_ms.store(self.elapsed_ms(), Ordering::Relaxed);
+    }
+
+    pub fn record_client_msg(&self) {
+        self.last_client_msg_ms.store(self.elapsed_ms(), Ordering::Relaxed);
+    }
+
+    pub fn record_controller_packet(&self) {
+        self.last_controller_pkt_ms.store(self.elapsed_ms(), Ordering::Relaxed);
+    }
+
+    pub fn last_telemetry_ok_secs_ago(&self) -> Option<u64> {
+        self.secs_ago(&self.last_telemetry_ok_ms)
+    }
+
+    pub fn last_client_msg_secs_ago(&self) -> Option<u64> {
+        self.secs_ago(&self.last_client_msg_ms)
+    }
+
+    pub fn last_controller_pkt_secs_ago(&self) -> Option<u64> {
+        self.secs_ago(&self.last_controller_pkt_ms)
+    }
+}
+
+pub fn get_local_ipv4_addrs() -> Vec<String> {
+    let mut addrs = Vec::new();
+    let networks = sysinfo::Networks::new_with_refreshed_list();
+    for (_name, data) in &networks {
+        for ip_net in data.ip_networks() {
+            if let std::net::IpAddr::V4(v4) = ip_net.addr {
+                if !v4.is_loopback() && !v4.is_unspecified() && !v4.is_link_local() {
+                    let s = v4.to_string();
+                    if !addrs.contains(&s) {
+                        addrs.push(s);
+                    }
+                }
+            }
+        }
+    }
+    if addrs.is_empty() {
+        if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
+            if sock.connect("192.0.2.1:80").is_ok() {
+                if let Ok(std::net::SocketAddr::V4(local)) = sock.local_addr() {
+                    let ip = *local.ip();
+                    if !ip.is_loopback() && !ip.is_unspecified() {
+                        addrs.push(ip.to_string());
+                    }
+                }
+            }
+        }
+    }
+    addrs.sort();
+    addrs
+}
 
 fn default_web_port() -> u16 { 7342 }
 fn default_stream_port() -> u16 { 7340 }
@@ -105,6 +233,7 @@ pub struct AppState {
     pub latest_telemetry: Option<crate::sys::TelemetryData>,
     pub active_stream_port: u16,
     pub streamer_state: Arc<crate::streamer::StreamerState>,
+    pub diagnostics: Arc<DiagnosticsTracker>,
 }
 
 fn get_config_dir() -> std::path::PathBuf {
@@ -137,6 +266,15 @@ where
 {
     args.into_iter()
         .any(|a| matches!(a.as_ref(), "--headless" | "--no-tray"))
+}
+
+fn has_version_flag<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter()
+        .any(|a| matches!(a.as_ref(), "--version" | "-V"))
 }
 
 fn extract_panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
@@ -285,12 +423,18 @@ fn try_init_tray_ui() -> Result<TrayUi, String> {
 }
 
 fn main() {
+    let cli_args: Vec<String> = std::env::args().skip(1).collect();
+    if has_version_flag(&cli_args) {
+        println!("sysmon-server {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+
     let config_dir = get_config_dir();
     let _log_guard = logging::init_logging(&config_dir);
     tracing::info!("SysMon Server v{} initializing...", env!("CARGO_PKG_VERSION"));
     tracing::info!("Configuration & log directory: {:?}", config_dir);
 
-    let headless_requested = has_headless_flag(std::env::args().skip(1));
+    let headless_requested = has_headless_flag(&cli_args);
 
     #[cfg(target_os = "linux")]
     let gui_available = if headless_requested {
@@ -344,6 +488,8 @@ fn main() {
     let web_port_for_log = config.web_port;
     let streamer_state = Arc::new(streamer::StreamerState::new(initial_stream_port));
 
+    let diagnostics = Arc::new(DiagnosticsTracker::new());
+
     let state = Arc::new(Mutex::new(AppState {
         config,
         is_server_running: true,
@@ -354,6 +500,7 @@ fn main() {
         latest_telemetry: None,
         active_stream_port: initial_stream_port,
         streamer_state: streamer_state.clone(),
+        diagnostics: diagnostics.clone(),
     }));
 
     let server_state = state.clone();
@@ -409,8 +556,9 @@ fn main() {
                 let s = streamer_app_state.lock().await;
                 (s.config.controller_port, s.config.pin.parse::<u32>().unwrap_or(1234))
             };
+            let ctrl_diag = diagnostics.clone();
             tokio::spawn(async move {
-                controller::run_controller_server(ctrl_port, ctrl_pin).await;
+                controller::run_controller_server(ctrl_port, ctrl_pin, Some(ctrl_diag)).await;
             });
 
             // TCP Server loop
@@ -621,6 +769,39 @@ mod tests {
         assert!(has_headless_flag(["--foo", "--no-tray"]));
         assert!(!has_headless_flag(["--port", "7341"]));
         assert!(!has_headless_flag::<[&str; 0], &str>([]));
+    }
+
+    #[test]
+    fn test_has_version_flag() {
+        assert!(has_version_flag(["--version"]));
+        assert!(has_version_flag(["--headless", "-V"]));
+        assert!(!has_version_flag(["--headless"]));
+        assert!(!has_version_flag::<[&str; 0], &str>([]));
+    }
+
+    #[test]
+    fn test_diagnostics_tracker_lifecycle() {
+        let diag = DiagnosticsTracker::new();
+        assert_eq!(diag.active_clients(), 0);
+        assert_eq!(diag.last_client_addr(), None);
+        assert_eq!(diag.last_telemetry_ok_secs_ago(), None);
+        assert_eq!(diag.last_client_msg_secs_ago(), None);
+        assert_eq!(diag.last_controller_pkt_secs_ago(), None);
+
+        diag.client_connected("192.168.1.50:12345".to_string());
+        assert_eq!(diag.active_clients(), 1);
+        assert_eq!(diag.last_client_addr().as_deref(), Some("192.168.1.50:12345"));
+
+        diag.record_telemetry_ok();
+        diag.record_client_msg();
+        diag.record_controller_packet();
+        assert!(diag.last_telemetry_ok_secs_ago().is_some());
+        assert!(diag.last_client_msg_secs_ago().is_some());
+        assert!(diag.last_controller_pkt_secs_ago().is_some());
+
+        diag.client_disconnected();
+        diag.client_disconnected();
+        assert_eq!(diag.active_clients(), 0);
     }
 
     #[test]

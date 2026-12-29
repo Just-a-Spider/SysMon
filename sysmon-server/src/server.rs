@@ -5,12 +5,14 @@ use std::net::SocketAddr;
 use crate::sys::{SysPoller, trigger_macro, kill_proc, trigger_notify, set_brightness_level, set_volume_level};
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::task::JoinSet;
 use serde::Deserialize;
 use std::collections::HashSet;
 
-#[derive(Deserialize)]
+const MAX_CLIENT_LINE_BYTES: usize = 4096;
+
+#[derive(Deserialize, Debug, PartialEq, Eq)]
 struct ClientMessage {
     action: String,
     btn: Option<String>,
@@ -18,6 +20,61 @@ struct ClientMessage {
     pin: Option<String>,
     target: Option<String>,
     value: Option<u8>,
+}
+
+struct ClientGuard {
+    diagnostics: Arc<crate::DiagnosticsTracker>,
+}
+
+impl Drop for ClientGuard {
+    fn drop(&mut self) {
+        self.diagnostics.client_disconnected();
+    }
+}
+
+fn is_valid_pin(received: Option<&str>, expected: &str) -> bool {
+    received == Some(expected)
+}
+
+async fn read_bounded_line<R: AsyncBufRead + Unpin>(
+    reader: &mut R,
+    out: &mut Vec<u8>,
+    max_bytes: usize,
+) -> std::io::Result<Option<bool>> {
+    out.clear();
+    let mut overflow = false;
+
+    loop {
+        let buf = reader.fill_buf().await?;
+        if buf.is_empty() {
+            if out.is_empty() && !overflow {
+                return Ok(None);
+            }
+            return Ok(Some(!overflow));
+        }
+
+        if let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+            let chunk = &buf[..pos];
+            if !overflow && out.len() + chunk.len() <= max_bytes {
+                out.extend_from_slice(chunk);
+            } else {
+                overflow = true;
+            }
+            reader.consume(pos + 1);
+            if !overflow && out.last() == Some(&b'\r') {
+                out.pop();
+            }
+            return Ok(Some(!overflow));
+        } else {
+            let len = buf.len();
+            if !overflow && out.len() + len <= max_bytes {
+                out.extend_from_slice(buf);
+            } else {
+                overflow = true;
+            }
+            reader.consume(len);
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -74,6 +131,7 @@ pub async fn run_server(state: Arc<Mutex<AppState>>, port: u16) {
                     Ok(resp) if resp.status().is_success() => {
                         let text = resp.text().await.unwrap_or_default();
                         if let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) {
+                            crate::win_hw::update_lhm_http_gpu_usage(crate::win_hw::parse_lhm_gpu_load(&json));
                             if let Some(temp) = crate::win_hw::parse_lhm_json(&json) {
                                 crate::win_hw::update_lhm_http_cpu_temp(Some(temp));
                                 if !LHM_CONNECTED_LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
@@ -95,11 +153,13 @@ pub async fn run_server(state: Arc<Mutex<AppState>>, port: u16) {
                             }
                         } else {
                             crate::win_hw::update_lhm_http_cpu_temp(None);
+                            crate::win_hw::update_lhm_http_gpu_usage(None);
                             Duration::from_secs(5)
                         }
                     }
                     _ => {
                         crate::win_hw::update_lhm_http_cpu_temp(None);
+                        crate::win_hw::update_lhm_http_gpu_usage(None);
                         if !LHM_UNREACHABLE_LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
                             tracing::info!(
                                 "LibreHardwareMonitor Web Server bridge unreachable at {} (is Options -> Remote Web Server -> Run active in LibreHardwareMonitor?)",
@@ -185,7 +245,7 @@ pub async fn run_server(state: Arc<Mutex<AppState>>, port: u16) {
                     tracing::info!("3DS TCP connection established from {}", peer_addr);
                     let srv = srv_state.clone();
                     tasks.spawn(async move {
-                        handle_connection(socket, srv).await;
+                        handle_connection(socket, peer_addr, srv).await;
                     });
                 }
             }
@@ -196,8 +256,17 @@ pub async fn run_server(state: Arc<Mutex<AppState>>, port: u16) {
     }
 }
 
-async fn handle_connection(socket: TcpStream, srv: ServerState) {
-    let (mut reader, mut writer) = socket.into_split();
+async fn handle_connection(socket: TcpStream, peer_addr: SocketAddr, srv: ServerState) {
+    let diagnostics = {
+        let s = srv.app_state.lock().await;
+        s.diagnostics.clone()
+    };
+    diagnostics.client_connected(peer_addr.to_string());
+    let _client_guard = ClientGuard {
+        diagnostics: diagnostics.clone(),
+    };
+
+    let (reader, mut writer) = socket.into_split();
     let mut conn_tasks = JoinSet::new();
 
     let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(10);
@@ -213,8 +282,7 @@ async fn handle_connection(socket: TcpStream, srv: ServerState) {
         loop {
             interval.tick().await;
             let (is_running, data_opt) = {
-                let mut s = srv_clone.app_state.lock().await;
-                s.last_ping = std::time::Instant::now();
+                let s = srv_clone.app_state.lock().await;
                 (s.is_server_running, s.latest_telemetry.clone())
             };
             
@@ -234,6 +302,7 @@ async fn handle_connection(socket: TcpStream, srv: ServerState) {
     });
 
     let srv_write = srv.clone();
+    let write_diag = diagnostics.clone();
     conn_tasks.spawn(async move {
         let macros_json = {
             let s = srv_write.app_state.lock().await;
@@ -246,22 +315,33 @@ async fn handle_connection(socket: TcpStream, srv: ServerState) {
             if writer.write_all(msg.as_bytes()).await.is_err() {
                 break;
             }
+            write_diag.record_telemetry_ok();
+            if let Ok(mut s) = srv_write.app_state.try_lock() {
+                s.last_ping = std::time::Instant::now();
+            }
         }
     });
 
     let srv_read = srv.clone();
+    let read_diag = diagnostics.clone();
     conn_tasks.spawn(async move {
-        let mut buf = [0; 1024];
+        let mut buf_reader = BufReader::new(reader);
+        let mut line = Vec::with_capacity(256);
         loop {
-            match reader.read(&mut buf).await {
-                Ok(0) => break,
-                Ok(n) => {
-                    let msg_str = String::from_utf8_lossy(&buf[..n]);
-                    let stream = serde_json::Deserializer::from_str(&msg_str).into_iter::<ClientMessage>();
-                    for result in stream {
-                        if let Ok(msg) = result {
-                            handle_message(&srv_read, msg).await;
-                        }
+            match read_bounded_line(&mut buf_reader, &mut line, MAX_CLIENT_LINE_BYTES).await {
+                Ok(None) => break,
+                Ok(Some(false)) => {
+                    tracing::warn!("[SysMon Server] Dropping oversized client message (> {} bytes)", MAX_CLIENT_LINE_BYTES);
+                    continue;
+                }
+                Ok(Some(true)) => {
+                    if line.is_empty() {
+                        continue;
+                    }
+                    if let Ok(msg) = serde_json::from_slice::<ClientMessage>(&line) {
+                        handle_message(&srv_read, &read_diag, msg).await;
+                    } else {
+                        tracing::debug!("[SysMon Server] Ignoring malformed client JSON line");
                     }
                 }
                 Err(_) => break,
@@ -272,18 +352,20 @@ async fn handle_connection(socket: TcpStream, srv: ServerState) {
     while let Some(_) = conn_tasks.join_next().await {
         break; // Stop other tasks if any of them finish (e.g., read socket closes)
     }
+    conn_tasks.abort_all();
 }
 
-async fn handle_message(srv: &ServerState, msg: ClientMessage) {
+async fn handle_message(srv: &ServerState, diag: &crate::DiagnosticsTracker, msg: ClientMessage) {
     let pin = {
         let s = srv.app_state.lock().await;
         s.config.pin.clone()
     };
-    
-    if msg.pin.as_deref() != Some(&pin) {
-        tracing::warn!("[SysMon Server] Auth failed: received PIN {:?}, expected PIN {:?}", msg.pin, pin);
-        return; // Auth failed
+
+    if !is_valid_pin(msg.pin.as_deref(), &pin) {
+        tracing::warn!("[SysMon Server] Auth failed: invalid PIN received");
+        return;
     }
+    diag.record_client_msg();
 
     tracing::info!("[SysMon Server] Action received: '{}', btn: {:?}, pid: {:?}", msg.action, msg.btn, msg.pid);
 
@@ -337,5 +419,62 @@ async fn handle_message(srv: &ServerState, msg: ClientMessage) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn test_is_valid_pin() {
+        assert!(is_valid_pin(Some("1234"), "1234"));
+        assert!(!is_valid_pin(Some("9999"), "1234"));
+        assert!(!is_valid_pin(None, "1234"));
+        assert!(!is_valid_pin(Some(""), "1234"));
+    }
+
+    #[tokio::test]
+    async fn test_read_bounded_line_coalesced_and_crlf() {
+        let raw = b"{\"action\":\"notify\",\"pin\":\"1234\"}\r\n{\"action\":\"button\",\"btn\":\"A\",\"pin\":\"1234\"}\n";
+        let mut reader = BufReader::with_capacity(8, Cursor::new(&raw[..]));
+        let mut line = Vec::new();
+
+        assert_eq!(read_bounded_line(&mut reader, &mut line, 128).await.unwrap(), Some(true));
+        let m1: ClientMessage = serde_json::from_slice(&line).unwrap();
+        assert_eq!(m1.action, "notify");
+
+        assert_eq!(read_bounded_line(&mut reader, &mut line, 128).await.unwrap(), Some(true));
+        let m2: ClientMessage = serde_json::from_slice(&line).unwrap();
+        assert_eq!(m2.action, "button");
+        assert_eq!(m2.btn.as_deref(), Some("A"));
+
+        assert_eq!(read_bounded_line(&mut reader, &mut line, 128).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn test_read_bounded_line_drops_oversized_and_recovers() {
+        let mut raw = vec![b'x'; 64];
+        raw.extend_from_slice(b"\n{\"action\":\"notify\",\"pin\":\"1234\"}\n");
+        let mut reader = BufReader::new(Cursor::new(raw));
+        let mut line = Vec::new();
+
+        assert_eq!(read_bounded_line(&mut reader, &mut line, 32).await.unwrap(), Some(false));
+        assert_eq!(read_bounded_line(&mut reader, &mut line, 64).await.unwrap(), Some(true));
+        let msg: ClientMessage = serde_json::from_slice(&line).unwrap();
+        assert_eq!(msg.action, "notify");
+    }
+
+    #[tokio::test]
+    async fn test_read_bounded_line_final_without_newline() {
+        let raw = b"{\"action\":\"notify\",\"pin\":\"1234\"}";
+        let mut reader = BufReader::new(Cursor::new(&raw[..]));
+        let mut line = Vec::new();
+
+        assert_eq!(read_bounded_line(&mut reader, &mut line, 128).await.unwrap(), Some(true));
+        let msg: ClientMessage = serde_json::from_slice(&line).unwrap();
+        assert_eq!(msg.action, "notify");
+        assert_eq!(read_bounded_line(&mut reader, &mut line, 128).await.unwrap(), None);
     }
 }

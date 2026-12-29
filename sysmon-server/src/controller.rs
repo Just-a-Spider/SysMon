@@ -67,7 +67,7 @@ pub fn parse_controller_packet(buf: &[u8], expected_pin: u32) -> Option<Controll
         let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         let prev = LAST_AUTH_WARN.swap(now_secs, Ordering::Relaxed);
         if now_secs.saturating_sub(prev) >= 2 {
-            tracing::warn!("[SysMon Controller] Auth failed: received PIN {}, expected PIN {}", packet_pin, expected_pin);
+            tracing::warn!("[SysMon Controller] Auth failed: invalid PIN received");
         }
         return None;
     }
@@ -162,7 +162,11 @@ pub fn map_controller_inputs(
     }
 }
 
-pub async fn run_controller_server(port: u16, pin: u32) {
+pub async fn run_controller_server(
+    port: u16,
+    pin: u32,
+    diagnostics: Option<Arc<crate::DiagnosticsTracker>>,
+) {
     let addr = format!("0.0.0.0:{}", port);
     let socket = match UdpSocket::bind(&addr).await {
         Ok(s) => {
@@ -291,6 +295,9 @@ pub async fn run_controller_server(port: u16, pin: u32) {
                     *lock = Instant::now();
                 }
                 has_active_state.store(true, Ordering::SeqCst);
+                if let Some(ref diag) = diagnostics {
+                    diag.record_controller_packet();
+                }
 
                 #[cfg(target_os = "linux")]
                 {

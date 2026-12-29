@@ -18,7 +18,10 @@ pub struct TelemetryData {
     pub cpu_temp: f32,
     pub gpu_temp: f32,
     pub gpu_name: String,
+    pub gpu_usage: Option<f32>,
     pub free_ram: f32,
+    pub total_ram: f32,
+    pub ram_percent: f32,
     pub cpu_usage: String,
     pub top_procs: Vec<ProcessInfo>,
     pub has_notification: bool,
@@ -27,6 +30,13 @@ pub struct TelemetryData {
     pub volume: u8,
     pub brightness: u8,
     pub stream_port: u16,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct DedicatedGpuData {
+    pub name: String,
+    pub temp: f32,
+    pub usage: Option<f32>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -49,6 +59,8 @@ pub struct SysPoller {
     cpu_fan_path: Option<PathBuf>,
     #[allow(dead_code)]
     gpu_fan_path: Option<PathBuf>,
+    #[allow(dead_code)]
+    gpu_busy_path: Option<PathBuf>,
     #[allow(dead_code)]
     linux_gpu_names: HashMap<String, String>,
 }
@@ -99,6 +111,11 @@ impl SysPoller {
             }
         }
 
+        #[cfg(target_os = "linux")]
+        let gpu_busy_path = probe_linux_gpu_busy_path();
+        #[cfg(not(target_os = "linux"))]
+        let gpu_busy_path = None;
+
         crate::logging::log_system_diagnostics(&sys, &components);
 
         Self { 
@@ -106,6 +123,7 @@ impl SysPoller {
             components, 
             cpu_fan_path, 
             gpu_fan_path,
+            gpu_busy_path,
             linux_gpu_names,
         }
     }
@@ -117,13 +135,15 @@ impl SysPoller {
         self.components.refresh(true);
 
         let cpu_usage = self.sys.global_cpu_usage();
-        let free_ram = self.sys.available_memory() as f32 / 1_000_000_000.0;
+        let total_bytes = self.sys.total_memory();
+        let available_bytes = self.sys.available_memory();
+        let (free_ram, total_ram, ram_percent) = compute_ram_metrics(total_bytes, available_bytes);
 
-        let total_mem = self.sys.total_memory() as f32;
+        let total_mem = total_bytes as f32;
         let mut procs = Vec::new();
         for (pid, process) in self.sys.processes() {
             let cpu_val = if sort_by_ram {
-                (process.memory() as f32 / total_mem) * 100.0
+                if total_mem > 0.0 { (process.memory() as f32 / total_mem) * 100.0 } else { 0.0 }
             } else {
                 process.cpu_usage()
             };
@@ -192,17 +212,32 @@ impl SysPoller {
         let mut cpu_fan = 0;
         let mut gpu_fan = 0;
 
-        let (gpu_name, gpu_temp) = if let Some((name, temp)) = get_dedicated_gpu_data() {
-            (name, temp)
+        let (gpu_name, gpu_temp, mut gpu_usage) = if let Some(d) = get_dedicated_gpu_data() {
+            (d.name, d.temp, d.usage)
         } else if let Some(ref amd) = amd_data {
             if amd.fan_rpm > 0 {
                 gpu_fan = amd.fan_rpm;
             }
-            (amd.name.clone(), amd.temp)
+            (amd.name.clone(), amd.temp, amd.usage)
         } else {
             let dxgi_name = crate::win_hw::get_dxgi_gpu_name();
-            select_fallback_gpu(&sensor_pairs, dxgi_name.as_deref(), &self.linux_gpu_names)
+            let (name, temp) = select_fallback_gpu(&sensor_pairs, dxgi_name.as_deref(), &self.linux_gpu_names);
+            (name, temp, None)
         };
+
+        #[cfg(target_os = "linux")]
+        if gpu_usage.is_none() {
+            if let Some(ref path) = self.gpu_busy_path {
+                if let Ok(content) = std::fs::read_to_string(path) {
+                    gpu_usage = parse_gpu_busy_percent(&content);
+                }
+            }
+        }
+
+        #[cfg(target_os = "windows")]
+        if gpu_usage.is_none() {
+            gpu_usage = crate::win_hw::get_lhm_http_gpu_usage();
+        }
         
         #[cfg(target_os = "linux")]
         {
@@ -245,7 +280,10 @@ impl SysPoller {
             cpu_temp,
             gpu_temp,
             gpu_name,
+            gpu_usage,
             free_ram,
+            total_ram,
+            ram_percent,
             cpu_usage: format!("{:.1}", cpu_usage),
             top_procs: procs,
             has_notification: false,
@@ -472,27 +510,76 @@ pub fn get_windows_now_playing() -> String {
     FOUND_TITLE.lock().map(|s| s.clone()).unwrap_or_default()
 }
 
-pub fn get_dedicated_gpu_data() -> Option<(String, f32)> {
+pub fn compute_ram_metrics(total_bytes: u64, available_bytes: u64) -> (f32, f32, f32) {
+    let free_gb = available_bytes as f32 / 1_000_000_000.0;
+    let total_gb = total_bytes as f32 / 1_000_000_000.0;
+    let used_pct = if total_bytes == 0 {
+        0.0
+    } else {
+        let used = total_bytes.saturating_sub(available_bytes);
+        ((used as f32 / total_bytes as f32) * 100.0).clamp(0.0, 100.0)
+    };
+    (free_gb, total_gb, used_pct)
+}
+
+pub fn parse_gpu_busy_percent(raw: &str) -> Option<f32> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("[n/a]") || trimmed.eq_ignore_ascii_case("n/a") {
+        return None;
+    }
+    trimmed.parse::<f32>().ok().map(|v| v.clamp(0.0, 100.0))
+}
+
+#[cfg(target_os = "linux")]
+fn probe_linux_gpu_busy_path() -> Option<PathBuf> {
+    let drm = std::fs::read_dir("/sys/class/drm").ok()?;
+    let mut paths: Vec<PathBuf> = drm
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("card") && !n.contains('-'))
+        })
+        .collect();
+    paths.sort();
+
+    for card in paths {
+        let busy = card.join("device").join("gpu_busy_percent");
+        if busy.exists() && std::fs::read_to_string(&busy).is_ok() {
+            return Some(busy);
+        }
+    }
+    None
+}
+
+pub fn parse_nvidia_smi_line(line: &str) -> Option<DedicatedGpuData> {
+    let parts: Vec<&str> = line.split(',').collect();
+    if parts.len() < 2 {
+        return None;
+    }
+    let name = parts[0]
+        .trim()
+        .replace("NVIDIA GeForce ", "")
+        .replace("GeForce ", "")
+        .replace("with Max-Q Design", "Max-Q")
+        .replace("Laptop GPU", "")
+        .trim()
+        .to_string();
+    let temp = parts[1].trim().parse::<f32>().ok()?;
+    let usage = parts.get(2).and_then(|u| parse_gpu_busy_percent(u));
+    Some(DedicatedGpuData { name, temp, usage })
+}
+
+pub fn get_dedicated_gpu_data() -> Option<DedicatedGpuData> {
     if let Ok(output) = Command::new("nvidia-smi")
-        .args(&["--query-gpu=name,temperature.gpu", "--format=csv,noheader,nounits"])
-        .output() 
+        .args(&["--query-gpu=name,temperature.gpu,utilization.gpu", "--format=csv,noheader,nounits"])
+        .output()
     {
         if output.status.success() {
             let s = String::from_utf8_lossy(&output.stdout);
             if let Some(line) = s.lines().next() {
-                let parts: Vec<&str> = line.split(',').collect();
-                if parts.len() >= 2 {
-                    let name = parts[0].trim()
-                        .replace("NVIDIA GeForce ", "")
-                        .replace("GeForce ", "")
-                        .replace("with Max-Q Design", "Max-Q")
-                        .replace("Laptop GPU", "")
-                        .trim()
-                        .to_string();
-                    if let Ok(temp) = parts[1].trim().parse::<f32>() {
-                        return Some((name, temp));
-                    }
-                }
+                return parse_nvidia_smi_line(line);
             }
         }
     }
@@ -1058,6 +1145,56 @@ mod tests {
             parse_lspci_mm_gpu_name(vega),
             Some("Radeon Vega Series".to_string())
         );
+    }
+
+    #[test]
+    fn test_parse_nvidia_smi_line() {
+        assert_eq!(
+            parse_nvidia_smi_line("NVIDIA GeForce RTX 4070 Laptop GPU, 61, 47"),
+            Some(DedicatedGpuData {
+                name: "RTX 4070".to_string(),
+                temp: 61.0,
+                usage: Some(47.0),
+            })
+        );
+        assert_eq!(
+            parse_nvidia_smi_line("NVIDIA GeForce GTX 1650 with Max-Q Design, 54, [N/A]"),
+            Some(DedicatedGpuData {
+                name: "GTX 1650 Max-Q".to_string(),
+                temp: 54.0,
+                usage: None,
+            })
+        );
+        assert_eq!(
+            parse_nvidia_smi_line("GeForce RTX 3060, 50"),
+            Some(DedicatedGpuData {
+                name: "RTX 3060".to_string(),
+                temp: 50.0,
+                usage: None,
+            })
+        );
+        assert_eq!(parse_nvidia_smi_line("bad line"), None);
+    }
+
+    #[test]
+    fn test_parse_gpu_busy_percent() {
+        assert_eq!(parse_gpu_busy_percent("42\n"), Some(42.0));
+        assert_eq!(parse_gpu_busy_percent("150"), Some(100.0));
+        assert_eq!(parse_gpu_busy_percent("-5"), Some(0.0));
+        assert_eq!(parse_gpu_busy_percent(" [N/A] "), None);
+        assert_eq!(parse_gpu_busy_percent(""), None);
+    }
+
+    #[test]
+    fn test_compute_ram_metrics() {
+        let (free, total, pct) = compute_ram_metrics(16_000_000_000, 6_000_000_000);
+        assert!((free - 6.0).abs() < 0.01);
+        assert!((total - 16.0).abs() < 0.01);
+        assert!((pct - 62.5).abs() < 0.01);
+
+        assert_eq!(compute_ram_metrics(0, 0), (0.0, 0.0, 0.0));
+        let (_, _, clamped) = compute_ram_metrics(8_000_000_000, 10_000_000_000);
+        assert_eq!(clamped, 0.0);
     }
 }
 
