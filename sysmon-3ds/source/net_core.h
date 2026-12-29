@@ -7,7 +7,7 @@
 #define MAX_DISCOVERED_SERVERS 8
 #define SYSMON_DISCOVER_PORT   7339
 
-#define SYSMON_VERSION      "1.0.0"
+#define SYSMON_VERSION      "0.4.0"
 #define SYSMON_CFG_DIR      "sdmc:/config/sysmon"
 #define SYSMON_CFG_PATH     "sdmc:/config/sysmon/sysmon_cfg.txt"
 #define SYSMON_CFG_LEGACY   "sdmc:/sysmon_cfg.txt"

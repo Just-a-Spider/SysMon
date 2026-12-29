@@ -1,6 +1,6 @@
 # Maintainer: Just-a-Spider <andre_arg_0116@outlook.com>
 pkgname=sysmon-server
-pkgver=1.0.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc="SysMon by KUMO - telemetry daemon, uinput gamepad driver, and macro engine for Nintendo 3DS"
 arch=('x86_64')

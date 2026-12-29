@@ -1,5 +1,5 @@
 Name:           sysmon-server
-Version:        1.0.0
+Version:        0.4.0
 Release:        1%{?dist}
 Summary:        SysMon Server by KUMO - Nintendo 3DS Hardware Companion
 License:        MIT
