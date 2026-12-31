@@ -3,7 +3,7 @@ BasicInfo:
   CompanyCode             : "00"
   ProductCode             : "SYSMON"
   ContentType             : Application
-  Logo                    : Nintendo
+  Logo                    : Homebrew
 
 TitleInfo:
   UniqueId                : 0x01337
