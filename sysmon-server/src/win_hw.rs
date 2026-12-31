@@ -2,6 +2,8 @@ use std::sync::Mutex;
 
 #[allow(dead_code)]
 static LHM_HTTP_CPU_TEMP: Mutex<Option<f32>> = Mutex::new(None);
+#[allow(dead_code)]
+static LHM_HTTP_GPU_USAGE: Mutex<Option<f32>> = Mutex::new(None);
 
 #[allow(dead_code)]
 pub fn get_lhm_http_cpu_temp() -> Option<f32> {
@@ -13,6 +15,75 @@ pub fn update_lhm_http_cpu_temp(temp: Option<f32>) {
     if let Ok(mut lock) = LHM_HTTP_CPU_TEMP.lock() {
         *lock = temp;
     }
+}
+
+#[allow(dead_code)]
+pub fn get_lhm_http_gpu_usage() -> Option<f32> {
+    LHM_HTTP_GPU_USAGE.lock().ok().and_then(|u| *u)
+}
+
+#[allow(dead_code)]
+pub fn update_lhm_http_gpu_usage(usage: Option<f32>) {
+    if let Ok(mut lock) = LHM_HTTP_GPU_USAGE.lock() {
+        *lock = usage;
+    }
+}
+
+#[allow(dead_code)]
+pub fn parse_lhm_gpu_load(root: &serde_json::Value) -> Option<f32> {
+    fn parse_pct(s: &str) -> Option<f32> {
+        let lower = s.to_lowercase();
+        if !lower.contains('%') {
+            return None;
+        }
+        let clean: String = s
+            .chars()
+            .map(|c| if c == ',' { '.' } else { c })
+            .filter(|c| c.is_ascii_digit() || *c == '.')
+            .collect();
+        clean.parse::<f32>().ok().map(|v| v.clamp(0.0, 100.0))
+    }
+
+    fn collect(node: &serde_json::Value, in_gpu: bool, candidates: &mut Vec<(i32, f32)>) {
+        let text = node.get("Text").and_then(|v| v.as_str()).unwrap_or("");
+        let tl = text.to_lowercase();
+        let img = node.get("ImageURL").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+
+        let is_gpu_node = tl.contains("gpu")
+            || tl.contains("intel arc")
+            || tl.contains("geforce")
+            || tl.contains("rtx")
+            || tl.contains("gtx")
+            || tl.contains("radeon")
+            || img.ends_with("gpu.png")
+            || img.ends_with("ati.png")
+            || img.ends_with("nvidia.png");
+
+        let gpu_branch = in_gpu || is_gpu_node;
+
+        if gpu_branch {
+            if let Some(val_str) = node.get("Value").and_then(|v| v.as_str()) {
+                let is_load_sensor = tl.contains("gpu core") || tl == "d3d 3d" || tl == "gpu" || tl.contains("core load");
+                if is_load_sensor && !tl.contains("memory") && !tl.contains("fan") && !tl.contains("power") {
+                    if let Some(pct) = parse_pct(val_str) {
+                        let score = if tl.contains("gpu core") { 3 } else if tl == "d3d 3d" { 2 } else { 1 };
+                        candidates.push((score, pct));
+                    }
+                }
+            }
+        }
+
+        if let Some(children) = node.get("Children").and_then(|c| c.as_array()) {
+            for child in children {
+                collect(child, gpu_branch, candidates);
+            }
+        }
+    }
+
+    let mut candidates = Vec::new();
+    collect(root, false, &mut candidates);
+    candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)));
+    candidates.first().map(|c| c.1)
 }
 
 #[allow(dead_code)]
@@ -690,5 +761,26 @@ mod tests {
             ]
         });
         assert_eq!(parse_lhm_json(&json_gpu_only), None);
+    }
+
+    #[test]
+    fn test_parse_lhm_gpu_load() {
+        let json = serde_json::json!({
+            "Text": "Computer",
+            "ImageURL": "images_icon/computer.png",
+            "Children": [{
+                "Text": "AMD Radeon RX 7800 XT",
+                "ImageURL": "images_icon/ati.png",
+                "Children": [{
+                    "Text": "Load",
+                    "Children": [
+                        { "Text": "GPU Core", "Value": "37,5 %" },
+                        { "Text": "GPU Memory", "Value": "22.0 %" },
+                        { "Text": "GPU Fan", "Value": "40.0 %" }
+                    ]
+                }]
+            }]
+        });
+        assert_eq!(parse_lhm_gpu_load(&json), Some(37.5));
     }
 }

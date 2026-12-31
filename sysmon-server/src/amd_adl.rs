@@ -3,6 +3,7 @@ pub struct AmdGpuData {
     pub name: String,
     pub temp: f32,
     pub fan_rpm: i32,
+    pub usage: Option<f32>,
     #[allow(dead_code)]
     pub cpu_temp: Option<f32>,
 }
@@ -82,6 +83,20 @@ mod imp {
         pub sensors: [ADLSingleSensorData; 256],
     }
 
+    #[repr(C)]
+    pub struct ADLPMActivity {
+        pub i_size: i32,
+        pub i_engine_clock: i32,
+        pub i_memory_clock: i32,
+        pub i_vddc: i32,
+        pub i_activity_percent: i32,
+        pub i_current_performance_level: i32,
+        pub i_current_bus_speed: i32,
+        pub i_current_bus_lanes: i32,
+        pub i_maximum_bus_lanes: i32,
+        pub i_reserved: i32,
+    }
+
     type ADLContextHandle = *mut c_void;
     type FnAdlMainMemoryAlloc = unsafe extern "system" fn(i32) -> *mut c_void;
     type FnAdlMainControlCreate = unsafe extern "system" fn(Option<FnAdlMainMemoryAlloc>, i32) -> i32;
@@ -96,6 +111,7 @@ mod imp {
     type FnAdl2NewQueryPMLogDataGet = unsafe extern "system" fn(ADLContextHandle, i32, *mut ADLPMLogDataOutput) -> i32;
     type FnAdlOverdrive6FanSpeedGet = unsafe extern "system" fn(i32, *mut ADLOD6FanSpeedInfo) -> i32;
     type FnAdlOverdrive5FanSpeedGet = unsafe extern "system" fn(i32, i32, *mut ADLFanSpeedValue) -> i32;
+    type FnAdlOverdrive5CurrentActivityGet = unsafe extern "system" fn(i32, *mut ADLPMActivity) -> i32;
 
     unsafe extern "system" fn adl_alloc(size: i32) -> *mut c_void {
         if size <= 0 {
@@ -118,6 +134,7 @@ mod imp {
         fn_pmlog: Option<FnAdl2NewQueryPMLogDataGet>,
         fn_fan6: Option<FnAdlOverdrive6FanSpeedGet>,
         fn_fan5: Option<FnAdlOverdrive5FanSpeedGet>,
+        fn_activity5: Option<FnAdlOverdrive5CurrentActivityGet>,
     }
 
     static ADL_STATE: Mutex<Option<AdlState>> = Mutex::new(None);
@@ -151,6 +168,7 @@ mod imp {
 
             let fn_fan6: Option<FnAdlOverdrive6FanSpeedGet> = get_sym(b"ADL_Overdrive6_FanSpeed_Get\0").map(|p| std::mem::transmute(p));
             let fn_fan5: Option<FnAdlOverdrive5FanSpeedGet> = get_sym(b"ADL_Overdrive5_FanSpeed_Get\0").map(|p| std::mem::transmute(p));
+            let fn_activity5: Option<FnAdlOverdrive5CurrentActivityGet> = get_sym(b"ADL_Overdrive5_CurrentActivity_Get\0").map(|p| std::mem::transmute(p));
 
             let mut context_handle_addr = None;
             let mut init_success = false;
@@ -262,6 +280,7 @@ mod imp {
                 fn_pmlog,
                 fn_fan6,
                 fn_fan5,
+                fn_activity5,
             })
         }
     }
@@ -280,6 +299,7 @@ mod imp {
 
         let mut temp = 0.0f32;
         let mut fan_rpm = 0i32;
+        let mut usage: Option<f32> = None;
         let mut cpu_temp: Option<f32> = None;
 
         unsafe {
@@ -297,6 +317,10 @@ mod imp {
                     // ADL_PMLOG_FAN_RPM = 14
                     if log_data.sensors[14].supported != 0 && log_data.sensors[14].value > 0 {
                         fan_rpm = log_data.sensors[14].value;
+                    }
+                    // ADL_PMLOG_INFO_ACTIVITY_GFX = 19
+                    if log_data.sensors[19].supported != 0 {
+                        usage = Some((log_data.sensors[19].value as f32).clamp(0.0, 100.0));
                     }
 
                     // Diagnostics probe: sensor[32] (CPU temp), [33] (CPU power), [34] (CPU clock)
@@ -388,13 +412,24 @@ mod imp {
                     }
                 }
             }
+
+            // 3. Fallback Overdrive5 GFX activity (%)
+            if usage.is_none() {
+                if let Some(f_act5) = state.fn_activity5 {
+                    let mut activity: ADLPMActivity = std::mem::zeroed();
+                    activity.i_size = std::mem::size_of::<ADLPMActivity>() as i32;
+                    if f_act5(idx, &mut activity) == ADL_OK {
+                        usage = Some((activity.i_activity_percent as f32).clamp(0.0, 100.0));
+                    }
+                }
+            }
         }
 
         static TELEMETRY_LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        if (temp > 0.0 || fan_rpm > 0) && !TELEMETRY_LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        if (temp > 0.0 || fan_rpm > 0 || usage.is_some()) && !TELEMETRY_LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
             tracing::info!(
-                "AMD ADL telemetry active for '{}': temp={:.1} C, fan={} RPM",
-                state.adapter_name, temp, fan_rpm
+                "AMD ADL telemetry active for '{}': temp={:.1} C, fan={} RPM, usage={:?}%",
+                state.adapter_name, temp, fan_rpm, usage
             );
         }
 
@@ -402,6 +437,7 @@ mod imp {
             name: state.adapter_name.clone(),
             temp,
             fan_rpm,
+            usage,
             cpu_temp,
         })
     }

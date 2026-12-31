@@ -146,6 +146,9 @@ void graphics_draw_settings_tab(int set_row, int preview_idx)
         }
     }
 
+    // ---- Version / Brand Footer ----
+    graphics_draw_dynamic_text(&textObj, "KUMO // SYSMON v" SYSMON_VERSION, 16, 189, 0.35f, tc->textDim);
+
     // ---- Hint bar ----
     C2D_DrawRectSolid(10, 206, 0, 250, 1, tc->panelDim);
     graphics_draw_dynamic_text(&textObj, "A:APPLY  Y:EDIT  X:MANAGE", 16, 212, 0.38f, tc->textDim);
@@ -209,13 +212,30 @@ void graphics_draw_settings_manager(int set_row, int preview_idx)
         }
     }
 
-    // [+ NEW] button
-    if (count < MAX_THEMES)
+    // Bottom action button(s)
     {
         float ny = 24.0f + 4 * 46.0f;
         if (ny > 200.0f) ny = 200.0f;
-        graphics_draw_hud_panel(8, ny, 244, 30, tc->panel, hdr_acc, 6);
-        graphics_draw_dynamic_text(&textObj, "+ NEW", 100, ny + 8, 0.45f, hdr_acc);
+        if (set_row == 1)
+        {
+            if (count < MAX_SERVER_PROFILES)
+            {
+                graphics_draw_hud_panel(8, ny, 118, 30, tc->panel, hdr_acc, 6);
+                graphics_draw_dynamic_text(&textObj, "+ NEW", 42, ny + 8, 0.42f, hdr_acc);
+                graphics_draw_hud_panel(134, ny, 118, 30, tc->panel, tc->amber, 6);
+                graphics_draw_dynamic_text(&textObj, "SCAN LAN", 156, ny + 8, 0.42f, tc->amber);
+            }
+            else
+            {
+                graphics_draw_hud_panel(8, ny, 244, 30, tc->panel, tc->amber, 6);
+                graphics_draw_dynamic_text(&textObj, "SCAN LAN", 92, ny + 8, 0.45f, tc->amber);
+            }
+        }
+        else if (count < MAX_THEMES)
+        {
+            graphics_draw_hud_panel(8, ny, 244, 30, tc->panel, hdr_acc, 6);
+            graphics_draw_dynamic_text(&textObj, "+ NEW", 100, ny + 8, 0.45f, hdr_acc);
+        }
     }
 }
 

@@ -56,14 +56,14 @@ The top screen presents an overview of host PC hardware status organized into fo
 
 | Panel | Metric Displayed | Visual Bar / Gauge | Details & Behavior |
 |---|---|---|---|
-| **Top-Left (CPU)** | CPU Utilization (`%`) | **20-segment amber bar** | Real-time processor load across all CPU cores (`0%` to `100%`). |
-| **Top-Left (CPU)** | CPU Temp (`°C`) & Fan (`RPM`) | **20-segment thermal bar** | Core package temperature and active fan speed. Color transitions: **Cyan/Normal** (<60°C), **Amber** (60–80°C), **Danger Red** (>80°C). |
+| **Top-Left (CPU)** | CPU Utilization (`%`) | **20-segment bar** | Real-time processor load across all CPU cores (`0%` to `100%`). |
+| **Top-Left (CPU)** | CPU Temp (`°C`) & Fan (`RPM`) | **20-segment thermal bar** | Core package temperature and active fan speed. Color transitions: **Normal** (<60°C), **Warm** (60–80°C), **Danger** (>80°C). |
 | **Top-Right (GPU)** | GPU Model Name | Header text | Detects active dedicated GPU (NVIDIA, AMD Radeon, or Intel Arc). |
-| **Top-Right (GPU)** | GPU Temp (`°C`) & Fan (`RPM`) | **20-segment thermal bar** | Core temperature and fan speed. **Note:** SysMon monitors GPU temperature and fan speed; this gauge represents temperature, not GPU load percentage. |
-| **Top-Right (RAM)** | Available Memory (`FREE RAM`) | Numeric readout (`GB`) | Real-time free physical RAM available on host. |
-| **Bottom-Left** | Thermal History Graph | **2-line real-time chart** | Displays temperature trends over the last 10 polling intervals. **Amber line** = CPU temperature; **Cyan line** = GPU temperature. |
-| **Bottom-Right** | Digital Clock & Weather | Digital clock + text | Synchronized local time (`HH:MM`) and live weather condition/temperature fetched from wttr.in. |
-| **Footer (Left)** | Connection State | Status text indicator | `TCP: CONNECTED` (Cyan), `TCP: CONNECTING` (Amber), or `TCP: ERROR` (Red). Press `SELECT` to toggle low-power pause or trigger reconnect. |
+| **Top-Right (GPU)** | GPU Usage (`%`), Temp (`°C`) & Fan (`RPM`) | **Usage + thermal bars** | Live GPU utilization (`N/A` if unsupported by driver) over the 20-segment thermal bar and fan RPM readout. |
+| **Top-Right (RAM)** | Memory Usage (`%` & Free GB) | Numeric readout | Shows percentage of RAM used and available physical RAM on the host. |
+| **Bottom-Left** | Thermal History Graph | **2-line real-time chart** | Displays temperature trends over the last 10 polling intervals using the active theme's primary (CPU) and secondary (GPU) accents. |
+| **Bottom-Right** | Digital Clock & Weather | Digital clock + wrapped text | Synchronized local time (`HH:MM`) and live weather condition/temperature fetched from wttr.in (wrapped across two lines). |
+| **Footer (Left)** | Connection State | Status text indicator | `TCP: CONNECTED`, `TCP: CONNECTING`, or `TCP: ERROR`, plus `(PAUSED)` / `(DESK)` indicators. Tap `SELECT` to pause/resume or reconnect; hold `SELECT` for Desk Mode. |
 | **Footer (Right)** | 3DS Battery & Power | Battery percentage text | 3DS battery gauge (`BAT 20%`–`BAT 100%`) or active charging status (`CHG`). |
 
 ---
@@ -76,12 +76,12 @@ The top screen presents an overview of host PC hardware status organized into fo
   <img src="assets/screenshots/sysmon_dual_ctrl.png" alt="SysMon Gamepad Controller" width="280" />
 </p>
 
-1. **`POMO` (Pomodoro Timer)**: Built-in focus timer with audible alert chime (`A` to toggle start/pause, `Y` to reset).
+1. **`POMO` (Pomodoro Timer)**: Focus -> Short Break (5m) -> Long Break (15m) cycles with a 4-cycle indicator, progress bar, synthesized completion chimes (rising 3-note for focus, descending 2-note for break), and desktop notification sync (`A`: Start/Pause, `Y`: Reset phase, `B`: Skip phase, `X`: Mute toggle, `L`/`R`: Preset, `D-UP`/`D-DOWN`: Custom +/-5m).
 2. **`LEVEL` (Audio & Brightness Sliders)**: Real-time PC master volume and visual audio meter, plus display brightness controls.
 3. **`KILL` (Process Manager)**: Live process list showing the heaviest CPU/RAM consumers. Tap any process and confirm with `A` to terminate it (`SIGKILL`).
 4. **`MACRO` (Macro Pad)**: Touch macro pad (`T1`–`T8`) to trigger shell commands, key combos, URLs, or text inputs defined in Web Config.
 5. **`MEDIA` (Media Controls)**: Native MPRIS (Linux) and window-title media player integration (Spotify, YouTube, VLC) with Play/Pause, Next, Previous, and volume adjustments.
-6. **`CTRL` (Virtual Gamepad)**: Turns your 3DS into a low-latency PC game controller via Linux `/dev/uinput` or Windows ViGEmBus (Circle Pad, D-Pad, ABXY, L/R, ZL/ZR). Emergency exit: hold top-right touch corner for 1.5s to release grab.
+6. **`CTRL` (Virtual Gamepad)**: Turns your 3DS into a low-latency PC game controller via Linux `/dev/uinput` or Windows ViGEmBus (Circle Pad, D-Pad, ABXY, L/R, ZL/ZR). Includes a Desk Mode screen-off toggle (`BOT OFF` / `BOTH OFF`). Emergency exit: hold **`L + R + SELECT`** for 1 second.
 7. **`SET` (Settings & Profiles)**:
    - **Themes**: Switch between built-in color schemes (Cyberpunk Amber, Matrix Green, Midnight Blue, Solarized, Monochrome) or create/edit custom palettes with live swatch previews.
    - **Servers**: Multi-server profile manager to configure and switch between multiple host PCs directly on the 3DS.
@@ -124,7 +124,7 @@ SysMon uses the following ports:
 |---|---|---|---|
 | **`7341`** | TCP | 3DS Telemetry & Remote Commands | **Required** |
 | **`7342`** | TCP / HTTP | Web Config (`/config`) & Mobile Telemetry (`/`) | **Required** |
-| **`7339`** | UDP | Virtual Gamepad Controller Input | **Required for `CTRL` Tab** |
+| **`7339`** | UDP | Virtual Gamepad Input & LAN Server Auto-Discovery | **Required for `CTRL` & LAN Scan** |
 | **`7340`** | TCP / UDP | Screen Streaming Video Feed | *Optional (CAM build only)* |
 | **`8085`** | TCP / HTTP | LibreHardwareMonitor Web Server Bridge | *Optional (Windows only, localhost)* |
 
@@ -151,7 +151,13 @@ sudo ufw allow 7339/udp comment 'SysMon Gamepad'
 
 The server is built with Rust (Cargo). The **Standard Build (Default)** is lightweight (No-Cam) with minimal dependencies.
 
-#### Option A: Native RPM Package (Fedora / RHEL / openSUSE)
+#### Option A: Native `.deb` Package (Debian / Ubuntu)
+Download `sysmon-server-*.deb` from [GitHub Releases](https://github.com/Just-a-Spider/SysMon/releases) and install it with `apt` (pulls in `libayatana-appindicator3-1 | libappindicator3-1` for the system tray automatically):
+```bash
+sudo apt install ./sysmon-server-*.deb
+```
+
+#### Option B: Native RPM Package (Fedora / RHEL / openSUSE)
 ```bash
 cd sysmon-server
 cargo build --release
@@ -159,7 +165,7 @@ cargo generate-rpm
 sudo rpm -i target/generate-rpm/sysmon-server-*.rpm
 ```
 
-#### Option B: Arch Linux / CachyOS / Manjaro
+#### Option C: Arch Linux / CachyOS / Manjaro
 Run the universal installer script:
 ```bash
 ./install-arch.sh
@@ -170,11 +176,19 @@ cd sysmon-server/packaging
 makepkg -si
 ```
 
-#### Option C: Run Directly via Cargo
+#### Option D: Run Directly via Cargo
 ```bash
 cd sysmon-server
 cargo run --release
 ```
+*(Useful flags: `--headless` / `--no-tray` runs without a system tray icon; `--version` prints the server version.)*
+
+#### Uninstalling `sysmon-server` (Linux)
+- **Debian / Ubuntu:** `sudo apt remove sysmon-server`
+- **Fedora / RHEL:** `sudo rpm -e sysmon-server`
+- **Arch (`makepkg`):** `sudo pacman -R sysmon-server`
+- **Arch (`./install-arch.sh`):** remove `~/.local/bin/sysmon-server`, `~/.local/share/applications/sysmon-server.desktop`, and `~/.local/share/icons/hicolor/48x48/apps/sysmon-server.png` (and optionally `/etc/udev/rules.d/99-sysmon-uinput.rules` and `/etc/modules-load.d/uinput.conf`).
+- Config & logs are stored under `~/.config/sysmon-server/` (or `%APPDATA%\sysmon-server\` on Windows).
 
 #### Optional: Building with Screen Streaming (CAM Feature)
 If you wish to compile the experimental screen streamer on PC:
@@ -263,30 +277,32 @@ Macros can be created from the Web Config dashboard. Supported actions:
 
 ## Using the 3DS Client
 
-1. **First Launch Connection**:
-   - If `sdmc:/sysmon_cfg.txt` does not exist yet, SysMon starts with a default `HOME` profile (`192.168.0.1`, port `7341`, PIN `1234`) rather than showing an initial setup prompt. Open the **`SET`** tab, select the **SERVER** row, and update your PC's IP address, Port (`7341`), and Auth PIN.
-   - Server profiles and credentials are saved to `sdmc:/sysmon_cfg.txt`.
-2. **Global Hotkeys**:
+1. **First Launch Connection (LAN Auto-Discovery)**:
+   - On first launch (when `sdmc:/config/sysmon/sysmon_cfg.txt` does not exist), SysMon scans your LAN over UDP port `7339` and displays any running `sysmon-server` hosts.
+   - Select a discovered PC and enter your **Auth PIN**, or choose **`Y: MANUAL`** to type the IP address, Port (`7341`), and PIN manually.
+   - You can scan again anytime from **`SET -> SERVER -> X: MANAGE -> SCAN LAN`**.
+   - Configuration files are saved inside `sdmc:/config/sysmon/` (legacy `sdmc:/sysmon_*.txt` files at the SD root are migrated automatically).
+2. **Global Hotkeys (outside `CTRL` tab)**:
    - **`START`**: Cleanly disconnect and exit to 3DS HOME Menu / Homebrew Launcher.
-   - **`SELECT`**: Toggle Sleep / Low Power Mode (pauses telemetry stream to conserve 3DS battery and network bandwidth).
+   - **Tap `SELECT`**: Toggle pause/resume telemetry (or retry immediately when in `TCP: ERROR`).
+   - **Hold `SELECT` (0.8s)**: Toggle **Desk Mode** (turns off the bottom screen backlight — or both screens, configurable inside the **`CTRL`** tab via `DESK: BOT OFF` / `DESK: BOTH OFF`). While in **`MACRO`**, physical buttons continue firing macros with the screen off; touch or hold `SELECT` to wake.
 3. **Gamepad Emergency Exit**:
-   - When using the `CTRL` (Gamepad) tab, hardware button inputs are captured and transmitted to the PC. To release gamepad lock, **hold the top-right corner of the touch screen for 1.5 seconds**.
+   - When using the `CTRL` (Gamepad) tab, hardware button inputs are captured and transmitted to the PC. To force-exit gamepad mode, **hold `L + R + SELECT` for 1 second** (or tap **`EXIT CONTROLLER`** on the touch screen).
 
 ---
 
 ## Uninstalling the 3DS Client
 
-SysMon does not create any custom directories, save data archives (`SaveDataSize: 0KB`), or extdata on the 3DS. To remove it completely:
+SysMon does not create any save data archives (`SaveDataSize: 0KB`) or extdata on the 3DS. To remove it completely:
 
 1. **Remove the application**:
-   - **`.cia` install (HOME Menu / Universal-Updater / FBI):** Go to **System Settings -> Data Management -> Nintendo 3DS -> Software**, select **SysMon**, and choose **Delete** (or delete Title ID `0004000000133700` in FBI). If you copied the installer manually, also remove the leftover `.cia` file (e.g. `sdmc:/cias/sysmon-3ds.cia`).
+   - **`.cia` install (HOME Menu / Universal-Updater / FBI):** Go to **System Settings -> Data Management -> Nintendo 3DS -> Software**, select **SysMon**, and choose **Delete** (or in FBI: **Titles -> SysMon (`0004000000133700`) -> Delete Title and Ticket**). If you copied the installer manually, also remove the leftover `.cia` file (e.g. `sdmc:/cias/sysmon-3ds.cia`).
    - **`.3dsx` install (Homebrew Launcher):** Delete `sysmon-3ds.3dsx` (and `sysmon-3ds.smdh`, if present) from `sdmc:/3ds/` (or its subfolder inside `sdmc:/3ds/`).
-2. **Delete the configuration files from the root of your SD card** (remove whichever ones exist; they are only created once saved):
-   - `sdmc:/sysmon_cfg.txt` — Server profiles, IP address, port, and Auth PIN
-   - `sdmc:/sysmon_pomo.txt` — Pomodoro timer preset and custom duration
-   - `sdmc:/sysmon_theme.txt` — Theme presets and active theme index
+2. **Delete the configuration directory from your SD card** (using a PC or **FBI -> SD**):
+   - `sdmc:/config/sysmon/` (contains `sysmon_cfg.txt`, `sysmon_pomo.txt`, `sysmon_theme.txt`, and `sysmon_desk.txt`)
+   - If upgrading from an older version (`<= v0.3.6`) that has not been launched since updating, also remove any leftover `sdmc:/sysmon_cfg.txt`, `sdmc:/sysmon_pomo.txt`, or `sdmc:/sysmon_theme.txt` from the SD root.
 
-> **Resetting without reinstalling:** If you only want a clean configuration, deleting the three `sysmon_*.txt` files is enough. On the next launch, SysMon reverts to its built-in defaults (it does not trigger a first-launch IP prompt; edit the default `HOME` profile in the **`SET`** tab to reconnect).
+> **Resetting without reinstalling:** Delete `sdmc:/config/sysmon/`. On the next launch, SysMon starts first-launch LAN discovery again.
 
 ---
 

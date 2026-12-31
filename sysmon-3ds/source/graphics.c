@@ -7,6 +7,7 @@
 
 extern int g_screen_mode;
 extern int g_tab_scroll;
+extern int g_desk_mode;
 
 static C3D_RenderTarget *top;
 static C3D_RenderTarget *bottom;
@@ -179,9 +180,36 @@ void graphics_delete_theme(int idx)
     graphics_apply_theme(g_theme_index);
 }
 
+static int save_themes_internal(void)
+{
+    sysmon_ensure_config_dir();
+    FILE *f = fopen(SYSMON_THEME_PATH, "w");
+    if (!f) return 0;
+    fprintf(f, "# %d %d\n", g_theme_index, s_theme_count);
+    for (int i = 0; i < s_theme_count; i++)
+    {
+        const ThemePreset *t = &s_themes[i];
+        fprintf(f, "%s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
+                t->name,
+                t->bg_r,  t->bg_g,  t->bg_b,
+                t->pan_r, t->pan_g, t->pan_b,
+                t->dim_r, t->dim_g, t->dim_b,
+                t->ac1_r, t->ac1_g, t->ac1_b,
+                t->ac2_r, t->ac2_g, t->ac2_b,
+                t->dng_r, t->dng_g, t->dng_b);
+    }
+    return fclose(f) == 0;
+}
+
 void graphics_load_themes(void)
 {
-    FILE *f = fopen("sdmc:/sysmon_theme.txt", "r");
+    int from_legacy = 0;
+    FILE *f = fopen(SYSMON_THEME_PATH, "r");
+    if (!f)
+    {
+        f = fopen(SYSMON_THEME_LEGACY, "r");
+        if (f) from_legacy = 1;
+    }
     if (!f) return; // keep factory defaults
 
     char line[128];
@@ -233,27 +261,15 @@ void graphics_load_themes(void)
         }
         if (!has_sysmon && s_theme_count < MAX_THEMES)
             s_themes[s_theme_count++] = s_sysmon_preset;
+
+        if (from_legacy && save_themes_internal())
+            remove(SYSMON_THEME_LEGACY);
     }
 }
 
 void graphics_save_themes(void)
 {
-    FILE *f = fopen("sdmc:/sysmon_theme.txt", "w");
-    if (!f) return;
-    fprintf(f, "# %d %d\n", g_theme_index, s_theme_count);
-    for (int i = 0; i < s_theme_count; i++)
-    {
-        const ThemePreset *t = &s_themes[i];
-        fprintf(f, "%s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
-                t->name,
-                t->bg_r,  t->bg_g,  t->bg_b,
-                t->pan_r, t->pan_g, t->pan_b,
-                t->dim_r, t->dim_g, t->dim_b,
-                t->ac1_r, t->ac1_g, t->ac1_b,
-                t->ac2_r, t->ac2_g, t->ac2_b,
-                t->dng_r, t->dng_g, t->dng_b);
-    }
-    fclose(f);
+    save_themes_internal();
 }
 
 void graphics_draw_theme_preview(float x, float y, float w, float h, int idx)
@@ -638,6 +654,20 @@ void graphics_draw_frame(int set_sub, int set_row, int preview_idx,
     C2D_SceneBegin(top);
     C2D_TextBufClear(dynamicBuf);
 
+    if (g_desk_mode)
+    {
+        extern int g_desk_both_screens;
+        if (g_desk_both_screens)
+        {
+            C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
+            C2D_SceneBegin(top);
+            C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
+            C2D_SceneBegin(bottom);
+            C3D_FrameEnd(0);
+            return;
+        }
+    }
+
     if (g_screen_mode == 7)
     {
         extern u32 g_ctrl_held_keys;
@@ -673,12 +703,12 @@ void graphics_draw_frame(int set_sub, int set_row, int preview_idx,
         graphics_draw_static_text(&txt_cpu,     24,  18, 0.55f, clrTextDim);
         if (g_gpu_name[0] && strcmp(g_gpu_name, "GPU") != 0)
         {
-            snprintf(textStr, sizeof(textStr), "GPU [%s]", g_gpu_name);
-            graphics_draw_dynamic_text(&textObj, textStr, 219, 18, 0.42f, clrTextDim);
+            snprintf(textStr, sizeof(textStr), "GPU [%.16s]", g_gpu_name);
+            graphics_draw_dynamic_text(&textObj, textStr, 219, 17, 0.40f, clrTextDim);
         }
         else
         {
-            graphics_draw_static_text(&txt_gpu, 219, 18, 0.55f, clrTextDim);
+            graphics_draw_static_text(&txt_gpu, 219, 17, 0.52f, clrTextDim);
         }
         graphics_draw_static_text(&txt_history, 24, 118, 0.55f, clrTextDim);
 
@@ -695,16 +725,36 @@ void graphics_draw_frame(int set_sub, int set_row, int preview_idx,
     graphics_draw_dynamic_text(&textObj, textStr, 24, 75, 0.42f, clrTextDim);
     graphics_draw_segmented_bar(24, 88, 155, 6, g_cpu_temp > 0.0f ? (g_cpu_temp / 100.0f) : 0.0f, get_temp_color(g_cpu_temp), 20);
 
-    if (g_gpu_temp > 0.0f)
-        snprintf(textStr, sizeof(textStr), "%.1fC  FAN %d", g_gpu_temp, g_gpu_fan);
-    else if (g_gpu_fan > 0)
-        snprintf(textStr, sizeof(textStr), "N/A  FAN %d", g_gpu_fan);
+    {
+        char usage_buf[12];
+        char temp_buf[12];
+        if (g_gpu_usage >= 0.0f)
+            snprintf(usage_buf, sizeof(usage_buf), "%.0f%%", g_gpu_usage);
+        else
+            snprintf(usage_buf, sizeof(usage_buf), "N/A");
+
+        if (g_gpu_temp > 0.0f)
+            snprintf(temp_buf, sizeof(temp_buf), "%.1fC", g_gpu_temp);
+        else
+            snprintf(temp_buf, sizeof(temp_buf), "N/A");
+
+        if (g_gpu_fan > 0)
+            snprintf(textStr, sizeof(textStr), "%s  %s  F:%d", usage_buf, temp_buf, g_gpu_fan);
+        else
+            snprintf(textStr, sizeof(textStr), "%s  %s", usage_buf, temp_buf);
+    }
+    graphics_draw_dynamic_text(&textObj, textStr, 219, 34, 0.42f, clrText);
+    graphics_draw_segmented_bar(219, 50, 155, 7,
+                                g_gpu_usage >= 0.0f ? (g_gpu_usage / 100.0f) : 0.0f,
+                                g_gpu_usage >= 0.0f ? clrCyan : clrPanelDim, 20);
+    graphics_draw_segmented_bar(219, 61, 155, 5,
+                                g_gpu_temp > 0.0f ? (g_gpu_temp / 100.0f) : 0.0f,
+                                get_temp_color(g_gpu_temp), 20);
+    if (g_total_ram > 0.0f)
+        snprintf(textStr, sizeof(textStr), "RAM %.0f%%  %.1fG FREE", g_ram_percent, g_free_ram);
     else
-        snprintf(textStr, sizeof(textStr), "N/A");
-    graphics_draw_dynamic_text(&textObj, textStr, 219, 38, 0.45f, clrText);
-    graphics_draw_segmented_bar(219, 58, 155, 8, g_gpu_temp > 0.0f ? (g_gpu_temp / 100.0f) : 0.0f, get_temp_color(g_gpu_temp), 20);
-    snprintf(textStr, sizeof(textStr), "FREE RAM  %.2f GB", g_free_ram);
-    graphics_draw_dynamic_text(&textObj, textStr, 219, 75, 0.42f, clrTextDim);
+        snprintf(textStr, sizeof(textStr), "FREE RAM  %.2f GB", g_free_ram);
+    graphics_draw_dynamic_text(&textObj, textStr, 219, 75, 0.40f, clrTextDim);
 
     if (g_history_count > 1)
     {
@@ -749,8 +799,33 @@ void graphics_draw_frame(int set_sub, int set_row, int preview_idx,
     snprintf(clock_str, sizeof(clock_str), "%02d:%02d", tmv->tm_hour, tmv->tm_min);
     if (strcmp(last_clock, clock_str) != 0)
         snprintf(last_clock, sizeof(last_clock), "%s", clock_str);
-    graphics_draw_dynamic_text(&textObj, last_clock, 282, 128, 1.15f, clrText);
-    graphics_draw_dynamic_text(&textObj, g_weather,  282, 168, 0.45f, clrTextDim);
+    graphics_draw_dynamic_text(&textObj, last_clock, 282, 122, 1.10f, clrText);
+    {
+        char wline1[18] = {0};
+        char wline2[18] = {0};
+        int wlen = (int)strlen(g_weather);
+        if (wlen <= 14)
+        {
+            snprintf(wline1, sizeof(wline1), "%s", g_weather);
+        }
+        else
+        {
+            int split = 14;
+            while (split > 0 && g_weather[split] != ' ')
+                split--;
+            if (split == 0) split = 14;
+            snprintf(wline1, sizeof(wline1), "%.*s", split, g_weather);
+            const char *rest = g_weather + split;
+            while (*rest == ' ') rest++;
+            if ((int)strlen(rest) > 14)
+                snprintf(wline2, sizeof(wline2), "%.12s..", rest);
+            else
+                snprintf(wline2, sizeof(wline2), "%s", rest);
+        }
+        graphics_draw_dynamic_text(&textObj, wline1, 282, 160, 0.38f, clrTextDim);
+        if (wline2[0])
+            graphics_draw_dynamic_text(&textObj, wline2, 282, 175, 0.38f, clrTextDim);
+    }
 
     u32 statusColor;
     const char *statusText;
@@ -759,7 +834,9 @@ void graphics_draw_frame(int set_sub, int set_row, int preview_idx,
     else                         { statusColor = clrDanger; statusText = "TCP: ERROR";       }
     graphics_draw_dynamic_text(&textObj, statusText, 12, 208, 0.42f, statusColor);
 
-    if (!g_fetching_enabled)
+    if (g_desk_mode)
+        graphics_draw_dynamic_text(&textObj, "(DESK)", 145, 208, 0.42f, clrCyan);
+    else if (!g_fetching_enabled)
         graphics_draw_dynamic_text(&textObj, "(PAUSED)", 145, 208, 0.42f, clrAmber);
 
     u8 battery_level = 0, is_charging = 0;
@@ -791,6 +868,14 @@ void graphics_draw_frame(int set_sub, int set_row, int preview_idx,
     }
 
     // ============================ BOTTOM SCREEN ============================
+    if (g_desk_mode)
+    {
+        C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
+        C2D_SceneBegin(bottom);
+        C3D_FrameEnd(0);
+        return;
+    }
+
     C2D_TargetClear(bottom, clrBg);
     C2D_SceneBegin(bottom);
     draw_scanlines(0, 0, 320, 240, 3);
@@ -826,5 +911,90 @@ void graphics_draw_frame(int set_sub, int set_row, int preview_idx,
     }
 
     graphics_draw_tab_drawer(g_screen_mode, g_tab_scroll);
+    C3D_FrameEnd(0);
+}
+
+void graphics_draw_discovery_frame(const DiscoveredServer *servers, int count,
+                                   int selected, int scanning, int allow_cancel)
+{
+    u32 clrBg      = s_colors.bg;
+    u32 clrPanel   = s_colors.panel;
+    u32 clrDim     = s_colors.panelDim;
+    u32 clrText    = s_colors.text;
+    u32 clrTextDim = s_colors.textDim;
+    u32 clrAmber   = s_colors.amber;
+    u32 clrCyan    = s_colors.cyan;
+
+    C2D_Text textObj;
+    char textStr[128];
+
+    C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    C2D_TargetClear(top, clrBg);
+    C2D_SceneBegin(top);
+    C2D_TextBufClear(dynamicBuf);
+
+    draw_scanlines(0, 0, 400, 240, 4);
+    draw_hud_panel(20, 40, 360, 150, clrPanel, clrAmber, 16);
+    graphics_draw_dynamic_text(&textObj, "KUMO // SYSMON", 40, 58, 0.55f, clrAmber);
+    graphics_draw_dynamic_text(&textObj, "LAN SERVER DISCOVERY", 40, 86, 0.72f, clrText);
+    if (scanning)
+        graphics_draw_dynamic_text(&textObj, "Broadcasting UDP probe on port 7339...", 40, 122, 0.44f, clrCyan);
+    else if (count > 0)
+    {
+        snprintf(textStr, sizeof(textStr), "Found %d host(s). Pick one or enter manually.", count);
+        graphics_draw_dynamic_text(&textObj, textStr, 40, 122, 0.44f, clrCyan);
+    }
+    else
+        graphics_draw_dynamic_text(&textObj, "No servers answered. Rescan or enter IP manually.", 40, 122, 0.42f, clrTextDim);
+
+    graphics_draw_dynamic_text(&textObj, "Make sure sysmon-server is running on your PC.", 40, 152, 0.40f, clrTextDim);
+
+    C2D_TargetClear(bottom, clrBg);
+    C2D_SceneBegin(bottom);
+    draw_scanlines(0, 0, 320, 240, 3);
+
+    draw_hud_panel(10, 8, 300, 24, clrPanel, clrCyan, 4);
+    graphics_draw_dynamic_text(&textObj, scanning ? "SCANNING LAN..." : "DISCOVERED SERVERS", 18, 13, 0.45f, clrCyan);
+
+    if (scanning)
+    {
+        draw_hud_panel(10, 46, 300, 124, clrPanel, clrDim, 8);
+        graphics_draw_dynamic_text(&textObj, "Please wait...", 106, 98, 0.55f, clrText);
+    }
+    else if (count == 0)
+    {
+        draw_hud_panel(10, 46, 300, 124, clrPanel, clrDim, 8);
+        graphics_draw_dynamic_text(&textObj, "No SysMon hosts found", 76, 86, 0.5f, clrText);
+        graphics_draw_dynamic_text(&textObj, "Check Wi-Fi and UDP port 7339", 56, 112, 0.40f, clrTextDim);
+    }
+    else
+    {
+        for (int i = 0; i < count && i < 4; i++)
+        {
+            float ry = 40.0f + i * 36.0f;
+            int sel = (i == selected);
+            u32 acc = sel ? clrAmber : clrDim;
+            draw_hud_panel(10, ry, 300, 31, clrPanel, acc, 6);
+            snprintf(textStr, sizeof(textStr), "%s  (%s:%d)  v%s",
+                     servers[i].name, servers[i].ip, servers[i].port, servers[i].ver);
+            graphics_draw_dynamic_text(&textObj, textStr, 18, ry + 8, 0.40f, sel ? clrAmber : clrText);
+        }
+    }
+
+    draw_hud_panel(10, 190, 96, 36, clrPanel, clrCyan, 6);
+    graphics_draw_dynamic_text(&textObj, "X: RESCAN", 18, 201, 0.40f, clrCyan);
+    draw_hud_panel(112, 190, 96, 36, clrPanel, clrAmber, 6);
+    graphics_draw_dynamic_text(&textObj, "Y: MANUAL", 120, 201, 0.40f, clrAmber);
+    if (allow_cancel)
+    {
+        draw_hud_panel(214, 190, 96, 36, clrPanel, clrDim, 6);
+        graphics_draw_dynamic_text(&textObj, "B: BACK", 232, 201, 0.40f, clrTextDim);
+    }
+    else
+    {
+        draw_hud_panel(214, 190, 96, 36, clrPanel, clrDim, 6);
+        graphics_draw_dynamic_text(&textObj, "STA: EXIT", 224, 201, 0.40f, clrTextDim);
+    }
+
     C3D_FrameEnd(0);
 }

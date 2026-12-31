@@ -678,22 +678,22 @@
 
                 <article class="panel">
                     <div class="panel-head">
-                        <h2 class="panel-title" id="tel-gpuname">GPU // Thermal</h2>
+                        <h2 class="panel-title" id="tel-gpuname">GPU // Load &amp; Thermal</h2>
                         <span class="tag" id="gpu-state-tag">WAIT</span>
                     </div>
                     <div class="metric-row">
-                        <span class="metric-value" id="tel-gputemp">--</span>
-                        <span class="metric-sub">FAN: <span id="tel-gpufan">--</span></span>
+                        <span class="metric-value" id="tel-gpuusage">--</span>
+                        <span class="metric-sub" id="tel-gputemp">--</span>
                     </div>
                     <div class="seg-bar" id="gpu-bar" aria-hidden="true"></div>
-                    <div class="metric-sub">THERMAL GAUGE (0-100 °C)</div>
+                    <div class="metric-sub" id="tel-gpu-meta">FAN: <span id="tel-gpufan">--</span></div>
                 </article>
             </section>
 
             <section class="sys-strip" aria-label="Host System Status">
                 <div class="stat-box">
                     <span class="stat-label">Free RAM</span>
-                    <span class="stat-val"><span id="tel-ram">--</span> GB</span>
+                    <span class="stat-val"><span id="tel-ram">--</span> GB <span class="meta-tag" id="tel-ram-pct"></span></span>
                 </div>
                 <div class="stat-box">
                     <span class="stat-label">Master Volume</span>
@@ -936,13 +936,23 @@
                 renderSegments('cpu-bar', cpuPct, 'matcha');
                 setThermalTag('cpu-state-tag', data.cpu_temp);
 
-                document.getElementById('tel-gpuname').textContent = data.gpu_name ? `GPU // ${data.gpu_name}` : 'GPU // Thermal';
+                const hasGpuUsage = typeof data.gpu_usage === 'number' && Number.isFinite(data.gpu_usage);
+                document.getElementById('tel-gpuname').textContent = data.gpu_name ? `GPU // ${data.gpu_name}` : 'GPU // Load & Thermal';
+                document.getElementById('tel-gpuusage').textContent = hasGpuUsage ? `${Math.round(data.gpu_usage)}%` : 'N/A';
                 document.getElementById('tel-gputemp').textContent = data.gpu_temp > 0 ? `${data.gpu_temp.toFixed(1)} °C` : 'N/A';
                 document.getElementById('tel-gpufan').textContent = data.gpu_fan > 0 ? `${data.gpu_fan} RPM` : 'N/A';
-                renderSegments('gpu-bar', data.gpu_temp > 0 ? data.gpu_temp : 0, 'titanium');
+                const gpuBarPct = hasGpuUsage ? data.gpu_usage : (data.gpu_temp > 0 ? data.gpu_temp : 0);
+                renderSegments('gpu-bar', gpuBarPct, 'titanium');
+                document.getElementById('tel-gpu-meta').textContent = `FAN: ${data.gpu_fan > 0 ? data.gpu_fan + ' RPM' : 'N/A'} | ${hasGpuUsage ? 'LOAD GAUGE (0-100%)' : 'THERMAL GAUGE (0-100 °C)'}`;
                 setThermalTag('gpu-state-tag', data.gpu_temp);
 
                 document.getElementById('tel-ram').textContent = data.free_ram.toFixed(1);
+                const ramPctEl = document.getElementById('tel-ram-pct');
+                if (typeof data.ram_percent === 'number' && data.total_ram > 0) {
+                    ramPctEl.textContent = `(${Math.round(data.ram_percent)}% used)`;
+                } else {
+                    ramPctEl.textContent = '';
+                }
                 document.getElementById('tel-vol').textContent = `${data.volume}%`;
                 document.getElementById('tel-bright').textContent = `${data.brightness}%`;
                 document.getElementById('tel-weather').textContent = data.weather || '--';

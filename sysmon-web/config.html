@@ -372,7 +372,7 @@
 
         .tel-summary-grid {
             display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
             gap: 10px;
             margin-bottom: 12px;
         }
@@ -756,12 +756,16 @@
                         <span class="stat-val" id="tel-cputemp">--</span>
                     </div>
                     <div class="stat-box">
+                        <span class="stat-label">GPU Load</span>
+                        <span class="stat-val" id="tel-gpuusage">--</span>
+                    </div>
+                    <div class="stat-box">
                         <span class="stat-label">GPU Temp</span>
                         <span class="stat-val" id="tel-gputemp">--</span>
                     </div>
                     <div class="stat-box">
                         <span class="stat-label">Free RAM</span>
-                        <span class="stat-val"><span id="tel-ram">--</span> GB</span>
+                        <span class="stat-val"><span id="tel-ram">--</span> GB <span class="meta-tag" id="tel-ram-pct"></span></span>
                     </div>
                 </div>
                 <div class="seg-bar" id="cfg-cpu-bar" aria-hidden="true"></div>
@@ -854,6 +858,38 @@
 
                 <div class="actions-row">
                     <button type="button" class="btn btn-primary" onclick="saveMacros()">Save Macros</button>
+                </div>
+            </section>
+
+            <section class="panel" aria-label="Connection and Diagnostics">
+                <div class="panel-head">
+                    <h2>Connection &amp; Diagnostics</h2>
+                    <span class="meta-tag" id="diag-status">WAIT</span>
+                </div>
+                <div class="tel-summary-grid">
+                    <div class="stat-box">
+                        <span class="stat-label">Server Version</span>
+                        <span class="stat-val" id="diag-version">--</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">3DS Clients</span>
+                        <span class="stat-val" id="diag-clients">0</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">Host LAN Endpoint</span>
+                        <span class="stat-val" id="diag-lan" style="font-size: 0.9rem;">--</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">Uptime</span>
+                        <span class="stat-val" id="diag-uptime">--</span>
+                    </div>
+                </div>
+                <div class="meta-tag" id="diag-activity" style="margin-top: 8px;">
+                    LAST TELEMETRY: -- | LAST MSG: -- | LAST CTRL: -- | GPU LOAD: --
+                </div>
+                <div class="actions-row">
+                    <button type="button" class="btn" onclick="pollDiagnostics()">Refresh Status</button>
+                    <button type="button" class="btn btn-primary" onclick="sendTestNotify()">Test Notification</button>
                 </div>
             </section>
 
@@ -1224,11 +1260,19 @@
                     const data = await res.json();
                     if (data) {
                         const cpuPct = parseFloat(data.cpu_usage) || 0;
+                        const hasGpuUsage = typeof data.gpu_usage === 'number' && Number.isFinite(data.gpu_usage);
                         document.getElementById('tel-cpu').textContent = data.cpu_usage;
                         document.getElementById('tel-cputemp').textContent = data.cpu_temp > 0 ? `${data.cpu_temp.toFixed(1)} °C` : 'N/A';
+                        document.getElementById('tel-gpuusage').textContent = hasGpuUsage ? `${Math.round(data.gpu_usage)}%` : 'N/A';
                         document.getElementById('tel-gputemp').textContent = data.gpu_temp > 0 ? `${data.gpu_temp.toFixed(1)} °C` : 'N/A';
                         document.getElementById('tel-gpuname').textContent = data.gpu_name ? `GPU // ${data.gpu_name}` : 'GPU // --';
                         document.getElementById('tel-ram').textContent = data.free_ram.toFixed(1);
+                        const ramPctEl = document.getElementById('tel-ram-pct');
+                        if (typeof data.ram_percent === 'number' && data.total_ram > 0) {
+                            ramPctEl.textContent = `(${Math.round(data.ram_percent)}%)`;
+                        } else {
+                            ramPctEl.textContent = '';
+                        }
                         updateCpuBar(cpuPct);
                         if (data.top_procs && data.top_procs.length > 0) {
                             document.getElementById('tel-proc').textContent = `${data.top_procs[0].name} (${data.top_procs[0].cpu_percent.toFixed(1)}%)`;
@@ -1266,9 +1310,60 @@
             }
         }
 
+        function formatAge(secs) {
+            if (secs === null || secs === undefined) return 'never';
+            if (secs < 60) return `${secs}s ago`;
+            const mins = Math.floor(secs / 60);
+            if (mins < 60) return `${mins}m ago`;
+            return `${Math.floor(mins / 60)}h ${mins % 60}m ago`;
+        }
+
+        function formatUptime(secs) {
+            if (!(secs >= 0)) return '--';
+            const h = Math.floor(secs / 3600);
+            const m = Math.floor((secs % 3600) / 60);
+            const s = secs % 60;
+            if (h > 0) return `${h}h ${m}m`;
+            if (m > 0) return `${m}m ${s}s`;
+            return `${s}s`;
+        }
+
+        async function pollDiagnostics() {
+            try {
+                const res = await fetch('/api/diagnostics');
+                if (!res.ok) return;
+                const d = await res.json();
+                document.getElementById('diag-version').textContent = `v${d.server_version}`;
+                document.getElementById('diag-clients').textContent = String(d.active_clients);
+                const statusEl = document.getElementById('diag-status');
+                statusEl.textContent = d.active_clients > 0 ? 'CONNECTED' : 'IDLE';
+                statusEl.style.color = d.active_clients > 0 ? 'var(--matcha-ink)' : 'var(--ink-muted)';
+                const primaryIp = (d.lan_ips && d.lan_ips.length > 0) ? `${d.lan_ips[0]}:${d.tcp_port}` : `port ${d.tcp_port}`;
+                document.getElementById('diag-lan').textContent = primaryIp;
+                document.getElementById('diag-uptime').textContent = formatUptime(d.uptime_secs);
+                const peerInfo = d.last_client_addr ? ` (${d.last_client_addr})` : '';
+                document.getElementById('diag-activity').textContent =
+                    `LAST TELEMETRY: ${formatAge(d.last_telemetry_ok_secs_ago)}${peerInfo} | LAST MSG: ${formatAge(d.last_client_msg_secs_ago)} | LAST CTRL: ${formatAge(d.last_controller_pkt_secs_ago)} | GPU LOAD: ${d.gpu_usage_supported ? 'ACTIVE' : 'N/A'}`;
+            } catch {}
+        }
+
+        async function sendTestNotify() {
+            try {
+                const res = await fetch('/api/test-notify', { method: 'POST' });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                showToast('Test notification sent.');
+            } catch (e) {
+                showToast('Failed to send test notification: ' + e.message, 'error');
+            }
+        }
+
+        pollDiagnostics();
+        setInterval(pollDiagnostics, 2000);
+
         window.addEventListener('load', () => {
             loadData();
             fetchLogs();
+            pollDiagnostics();
         });
     </script>
 </body>

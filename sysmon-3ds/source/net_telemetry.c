@@ -16,8 +16,11 @@
 
 float g_cpu_temp = 0.0f;
 float g_gpu_temp = 0.0f;
+float g_gpu_usage = -1.0f;
 char g_gpu_name[32] = "GPU";
 float g_free_ram = 0.0f;
+float g_total_ram = 0.0f;
+float g_ram_percent = 0.0f;
 float g_cpu_usage = 0.0f;
 int g_cpu_fan = 0;
 int g_gpu_fan = 0;
@@ -105,9 +108,36 @@ static void parse_telemetry(const char *json)
         }
     }
 
+    char *gpu_usage_str = strstr(json, "\"gpu_usage\":");
+    if (gpu_usage_str)
+    {
+        float u = -1.0f;
+        if (sscanf(gpu_usage_str, "\"gpu_usage\":%f", &u) == 1 && u >= 0.0f)
+        {
+            if (u > 100.0f) u = 100.0f;
+            g_gpu_usage = u;
+        }
+        else
+        {
+            g_gpu_usage = -1.0f;
+        }
+    }
+    else
+    {
+        g_gpu_usage = -1.0f;
+    }
+
     char *free_ram_str = strstr(json, "\"free_ram\":");
     if (free_ram_str)
         sscanf(free_ram_str, "\"free_ram\":%f", &g_free_ram);
+
+    char *total_ram_str = strstr(json, "\"total_ram\":");
+    if (total_ram_str)
+        sscanf(total_ram_str, "\"total_ram\":%f", &g_total_ram);
+
+    char *ram_pct_str = strstr(json, "\"ram_percent\":");
+    if (ram_pct_str)
+        sscanf(ram_pct_str, "\"ram_percent\":%f", &g_ram_percent);
 
     char *cpu_usage_str = strstr(json, "\"cpu_usage\":");
     if (cpu_usage_str)
